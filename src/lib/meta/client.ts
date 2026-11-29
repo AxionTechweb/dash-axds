@@ -1,6 +1,7 @@
 import "server-only";
 
 import { decryptSecret } from "@/lib/crypto";
+import { demoAreaInsights, isDemoArea } from "@/lib/demo";
 import { getUsdToBrlRate } from "@/lib/exchange-rate";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -255,6 +256,11 @@ export async function getAreaInsights(
   const accounts = accountFilter
     ? all.filter((a) => a.id === accountFilter)
     : all;
+
+  // Área de demonstração: números fictícios, sem chamar a Meta.
+  if (accounts.length > 0 && (await isDemoArea(areaId))) {
+    return demoAreaInsights(from, to);
+  }
 
   if (accounts.length === 0) {
     return {

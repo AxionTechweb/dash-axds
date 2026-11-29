@@ -1,5 +1,7 @@
 import "server-only";
 
+import { demoPlayerStats, demoRetentionCurve, demoTrafficOrigin, isDemoArea } from "@/lib/demo";
+
 import { getVturbAccount, toVturbDateTime, vturbPost } from "./client";
 import { discoverVturbPlayers } from "./discover";
 
@@ -55,6 +57,7 @@ export async function getPlayerStats(
   from: Date,
   to: Date,
 ): Promise<{ stats: VturbPlayerStats | null; error: string | null }> {
+  if (await isDemoArea(areaId)) return demoPlayerStats(from, to);
   const account = await getVturbAccount(areaId);
   if (!account) return { stats: null, error: "Vturb não conectado nesta área." };
 
@@ -126,6 +129,7 @@ export async function getPlayerRetentionCurve(
   from: Date,
   to: Date,
 ): Promise<{ points: VturbRetentionPoint[]; funnel: VturbFunnelCounts | null; error: string | null }> {
+  if (await isDemoArea(areaId)) return demoRetentionCurve(from, to);
   const account = await getVturbAccount(areaId);
   if (!account) return { points: [], funnel: null, error: "Vturb não conectado nesta área." };
 
@@ -222,6 +226,7 @@ export async function getPlayerTrafficOrigin(
   from: Date,
   to: Date,
 ): Promise<{ rows: VturbOriginRow[]; error: string | null }> {
+  if (await isDemoArea(areaId)) return demoTrafficOrigin(from, to);
   const account = await getVturbAccount(areaId);
   if (!account) return { rows: [], error: "Vturb não conectado nesta área." };
 

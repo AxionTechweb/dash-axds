@@ -13,6 +13,18 @@ import { createClient } from "@/lib/supabase/server";
  */
 
 const EVENTS_LIMIT = 20_000;
+/** O D1 aceita ~100 parâmetros por consulta: listas grandes de ids vão em lotes. */
+const IN_CHUNK = 80;
+
+async function inChunks<T>(
+  ids: string[],
+  run: (chunk: string[]) => PromiseLike<{ data: T[] | null }>,
+): Promise<T[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) chunks.push(ids.slice(i, i + IN_CHUNK));
+  const results = await Promise.all(chunks.map((c) => run(c)));
+  return results.flatMap((r) => r.data ?? []);
+}
 
 export type VisitorEvent = {
   eventName: string;
@@ -140,14 +152,17 @@ export async function getVisitorJourneys(
   const byUser = groupEventsByUser(rows);
 
   const userIds = [...byUser.keys()];
-  const { data: purchaseRows } = await supabase
-    .from("purchases")
-    .select(PURCHASE_COLUMNS)
-    .eq("area_id", areaId)
-    .in("user_id", userIds)
-    .order("created_at", { ascending: true });
+  const purchaseRows = await inChunks(userIds, (chunk) =>
+    supabase
+      .from("purchases")
+      .select(PURCHASE_COLUMNS)
+      .eq("area_id", areaId)
+      .in("user_id", chunk)
+      .order("created_at", { ascending: true }),
+  );
+  purchaseRows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
-  const purchasesByUser = groupPurchasesByUser(purchaseRows ?? []);
+  const purchasesByUser = groupPurchasesByUser(purchaseRows);
 
   const journeys: VisitorJourney[] = [];
   for (const [userId, events] of byUser) {
@@ -201,24 +216,31 @@ export async function getJourneysByUserIds(
 
   const supabase = await createClient();
 
-  const [{ data: eventRows }, { data: purchaseRows }] = await Promise.all([
-    supabase
-      .from("events_log")
-      .select(EVENT_COLUMNS)
-      .eq("area_id", areaId)
-      .in("user_id", ids)
-      .order("created_at", { ascending: true })
-      .limit(EVENTS_LIMIT),
-    supabase
-      .from("purchases")
-      .select(PURCHASE_COLUMNS)
-      .eq("area_id", areaId)
-      .in("user_id", ids)
-      .order("created_at", { ascending: true }),
+  const [eventRows, purchaseRows] = await Promise.all([
+    inChunks(ids, (chunk) =>
+      supabase
+        .from("events_log")
+        .select(EVENT_COLUMNS)
+        .eq("area_id", areaId)
+        .in("user_id", chunk)
+        .order("created_at", { ascending: true })
+        .limit(EVENTS_LIMIT),
+    ),
+    inChunks(ids, (chunk) =>
+      supabase
+        .from("purchases")
+        .select(PURCHASE_COLUMNS)
+        .eq("area_id", areaId)
+        .in("user_id", chunk)
+        .order("created_at", { ascending: true }),
+    ),
   ]);
+  // Lotes chegam fora de ordem: a linha do tempo precisa da ordem cronológica.
+  eventRows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  purchaseRows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
-  const eventsByUser = groupEventsByUser(eventRows ?? []);
-  const purchasesByUser = groupPurchasesByUser(purchaseRows ?? []);
+  const eventsByUser = groupEventsByUser(eventRows);
+  const purchasesByUser = groupPurchasesByUser(purchaseRows);
 
   const result = new Map<string, UserJourney>();
   for (const id of ids) {

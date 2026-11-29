@@ -1,5 +1,6 @@
 import "server-only";
 
+import { demoMetaEntities, isDemoArea } from "@/lib/demo";
 import { rateLimit } from "@/lib/rate-limit";
 
 import {
@@ -194,6 +195,11 @@ export async function getMetaEntities(
 
   if (accounts.length === 0) {
     return { rows: [], configured: all.length > 0, errors: [] };
+  }
+
+  // Área de demonstração: campanhas/conjuntos/anúncios fictícios, sem chamar a Meta.
+  if (await isDemoArea(areaId)) {
+    return demoMetaEntities(level, from, to, accounts[0].id);
   }
 
   const cacheSeconds = cacheSecondsFor(to);

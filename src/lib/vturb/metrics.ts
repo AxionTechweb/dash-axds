@@ -1,5 +1,6 @@
 import "server-only";
 
+import { demoVturbByAd, isDemoArea } from "@/lib/demo";
 import { extractAdId } from "@/lib/webhooks/parse";
 
 import {
@@ -170,6 +171,8 @@ export async function getVturbByAd(
 ): Promise<{ byAd: VturbByAd; errors: string[] }> {
   const byAd: VturbByAd = new Map();
   const errors: string[] = [];
+
+  if (await isDemoArea(areaId)) return demoVturbByAd(from, to);
 
   const account = await getVturbAccount(areaId);
   if (!account) return { byAd, errors };
