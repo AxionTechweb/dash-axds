@@ -3,7 +3,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronsUpDown, FolderPlus, Plus } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -23,6 +24,8 @@ export function AreaSwitcher({
   activeArea: Area | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [switching, startTransition] = useTransition();
+  const router = useRouter();
 
   return (
     <>
@@ -37,7 +40,7 @@ export function AreaSwitcher({
                 Área
               </span>
               <span className="block truncate font-medium">
-                {activeArea?.nome ?? "Nenhuma área"}
+                {switching ? "Trocando…" : (activeArea?.nome ?? "Nenhuma área")}
               </span>
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
@@ -51,20 +54,27 @@ export function AreaSwitcher({
             className="z-50 min-w-[var(--radix-dropdown-menu-trigger-width)] rounded-md border border-border bg-card p-1 shadow-xl"
           >
             {areas.map((area) => (
-              <form key={area.id} action={selectArea}>
-                <input type="hidden" name="areaId" value={area.id} />
-                <DropdownMenu.Item asChild>
-                  <button
-                    type="submit"
-                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted data-[highlighted]:bg-muted"
-                  >
-                    <span className="truncate">{area.nome}</span>
-                    {activeArea?.id === area.id ? (
-                      <Check className="size-4 shrink-0 text-primary" />
-                    ) : null}
-                  </button>
-                </DropdownMenu.Item>
-              </form>
+              <DropdownMenu.Item
+                key={area.id}
+                disabled={switching}
+                // O menu fecha (e desmonta) ao selecionar; um <form> dentro
+                // dele seria removido antes do envio. Chama a action direto.
+                onSelect={() => {
+                  if (activeArea?.id === area.id) return;
+                  const fd = new FormData();
+                  fd.set("areaId", area.id);
+                  startTransition(async () => {
+                    await selectArea(fd);
+                    router.refresh();
+                  });
+                }}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted data-[highlighted]:bg-muted data-[disabled]:opacity-60"
+              >
+                <span className="truncate">{area.nome}</span>
+                {activeArea?.id === area.id ? (
+                  <Check className="size-4 shrink-0 text-primary" />
+                ) : null}
+              </DropdownMenu.Item>
             ))}
 
             {areas.length > 0 ? (
