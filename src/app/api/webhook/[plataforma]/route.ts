@@ -27,6 +27,7 @@ import {
   savePurchase,
 } from "@/lib/webhooks/common";
 import { notifyPurchaseChange } from "@/lib/push-events";
+import { sendPurchase } from "@/lib/capi";
 import { notifyArea } from "@/lib/whatsapp/client";
 
 /**
@@ -474,6 +475,12 @@ export async function POST(
       });
       if (ready) await processDispatchQueue({ areaId: area.areaId, limit: 20, maxMs: 20_000 });
     });
+  }
+
+  // API de Conversões da Meta: Purchase quando a venda VIRA aprovada (chave
+  // desligada ou sem pixel = no-op; reentrega não duplica — event_id fixo).
+  if (status === "approved" && previousStatus !== "approved") {
+    after(() => sendPurchase(area.areaId, transactionId, buyerName));
   }
 
   // Push no celular: venda aprovada, reembolso, chargeback (+ meta do mês).

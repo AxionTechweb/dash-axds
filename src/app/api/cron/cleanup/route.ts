@@ -1,10 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { cleanupCapiEvents, retryFailedCapi } from "@/lib/capi";
 import { json } from "@/lib/capture";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * GET /api/cron/cleanup — limpeza das janelas antigas do rate limit.
+ * GET /api/cron/cleanup — limpeza das janelas antigas do rate limit, reenvio
+ * das falhas da API de Conversões da Meta e retenção do registro de envios.
  * Protegido pelo CRON_SECRET (falha fechada se não estiver configurado).
  */
 
@@ -33,7 +35,16 @@ export async function GET(request: Request) {
     });
     if (error) throw error;
 
-    return json({ ok: true }, 200);
+    // CAPI: falha aqui não derruba a limpeza (tabela pode não existir ainda).
+    let capi: unknown = null;
+    try {
+      capi = await retryFailedCapi();
+      await cleanupCapiEvents();
+    } catch (err) {
+      console.warn("[cron/cleanup] capi:", err);
+    }
+
+    return json({ ok: true, capi }, 200);
   } catch (err) {
     console.error("[cron/cleanup] falha:", err);
     return json({ error: "cleanup_failed" }, 500);

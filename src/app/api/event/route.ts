@@ -1,4 +1,7 @@
+import { after } from "next/server";
 import { z } from "zod";
+
+import { sendWebEvent } from "@/lib/capi";
 
 import {
   guardCapture,
@@ -14,8 +17,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * POST /api/event — registra um evento (page_view, initiate_checkout, ...).
  *
  * Público (chamado pelo snippet). Apenas GRAVA em events_log, enriquecendo com
- * os dados do visitante quando o payload não trouxer. NADA é disparado para
- * plataformas externas — este sistema não envia conversões.
+ * os dados do visitante quando o payload não trouxer. Se a área ligou a API de
+ * Conversões da Meta (Integrações), o evento TAMBÉM sai para a Meta — depois
+ * da resposta, sem atrasar a página. Desligada, nada sai daqui.
  */
 
 export const dynamic = "force-dynamic";
@@ -35,6 +39,9 @@ const EventSchema = z.object({
   page_url: z.string().max(2048).optional().nullable(),
   fbp: z.string().max(128).optional().nullable(),
   fbc: z.string().max(128).optional().nullable(),
+  // Id do evento gerado na página: o mesmo no pixel do navegador e na CAPI,
+  // para a Meta deduplicar.
+  event_id: z.string().regex(/^[A-Za-z0-9_.:-]{8,64}$/).optional().nullable(),
 });
 
 export async function OPTIONS(request: Request) {
@@ -89,6 +96,22 @@ export async function POST(request: Request) {
     console.error("[event] falha ao gravar evento:", error);
     return json({ error: "storage_error" }, 500, headers);
   }
+
+  after(() =>
+    sendWebEvent({
+      areaId: area.id,
+      eventName: body.eventName,
+      eventId: norm(body.event_id),
+      userId: body.userId,
+      pageUrl: norm(body.page_url),
+      ip: ctx.ip,
+      userAgent: ctx.userAgent,
+      fbp: norm(body.fbp),
+      fbc: norm(body.fbc),
+      region: ctx.geoRegion,
+      country: ctx.geoCountry,
+    }),
+  );
 
   return json({ ok: true }, 200, headers);
 }

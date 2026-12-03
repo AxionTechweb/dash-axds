@@ -8,6 +8,7 @@ import {
   norm,
   tokenFrom,
 } from "@/lib/capture";
+import { getMirrorPixel } from "@/lib/capi";
 import { isValidVisitorId, newVisitorId } from "@/lib/ids";
 import { enqueueDispatch, processDispatchQueue } from "@/lib/meta-wa/dispatch";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -113,5 +114,9 @@ export async function POST(request: Request) {
     });
   }
 
-  return json({ userId }, 200, headers);
+  // Espelho no navegador (opcional): o track.js dispara no pixel com o mesmo
+  // event_id da CAPI. Só vem quando a chave da Meta está LIGADA.
+  const pixel = await getMirrorPixel(area.id);
+
+  return json(pixel ? { userId, pixel } : { userId }, 200, headers);
 }

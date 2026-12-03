@@ -11,7 +11,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
+import { getCapiSettings, listCapiEvents } from "@/lib/capi";
+
 import { ApiPublicConnect } from "./api-public-connect";
+import { CapiConnect } from "./capi-connect";
 import { CheckoutConnect } from "./checkout-connect";
 import { Ga4Connect } from "./ga4-connect";
 import { CopyBox } from "./integration-forms";
@@ -129,6 +132,11 @@ export default async function IntegracoesPage() {
       ])
     : [{ data: null }, null];
 
+  const [capi, capiLog] = await Promise.all([
+    getCapiSettings(activeArea.id),
+    listCapiEvents(activeArea.id),
+  ]);
+
   const metaOn = accounts.some((a) => a.hasToken);
   const checkoutOn = configured.length > 0;
   const vturbOn = vturbPlayers.length > 0;
@@ -149,6 +157,12 @@ export default async function IntegracoesPage() {
         ? `Checkout conectado · ${connectedLabels}`
         : "Conectar a plataforma de checkout",
       done: checkoutOn,
+    },
+    {
+      label: capi.enabled
+        ? `API de Conversões da Meta ligada · pixel ${capi.pixelId}`
+        : "API de Conversões da Meta desligada (opcional)",
+      done: capi.enabled,
     },
     {
       label: vturbOn
@@ -272,6 +286,30 @@ export default async function IntegracoesPage() {
             numa tag de HTML personalizado.
           </p>
         </div>
+      </Card>
+
+      {/* 3b — API de Conversões da Meta (opcional, chave liga/desliga) */}
+      <Card>
+        <CardHeader>
+          <CardLabel>API de Conversões da Meta</CardLabel>
+          <span className="micro-label">CAPI · PageView · InitiateCheckout · Purchase</span>
+        </CardHeader>
+        <CapiConnect
+          enabled={capi.enabled}
+          pixelId={capi.pixelId}
+          hasToken={capi.hasToken}
+          testEventCode={capi.testEventCode}
+          mirrorBrowser={capi.mirrorBrowser}
+          summary={Object.entries(capiLog.summary).map(([event, c]) => ({ event, ...c }))}
+          events={capiLog.events.map((e) => ({
+            id: e.id,
+            eventName: e.event_name,
+            status: e.status,
+            error: e.error,
+            transactionId: e.transaction_id,
+            createdAt: e.created_at,
+          }))}
+        />
       </Card>
 
       {/* 4 — Vturb (opcional) */}

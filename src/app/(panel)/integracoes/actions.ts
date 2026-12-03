@@ -6,7 +6,10 @@ import { z } from "zod";
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlatform } from "@/lib/checkout/platforms";
+import { retryFailedCapi } from "@/lib/capi";
 import { encryptSecret } from "@/lib/crypto";
+import { getDb } from "@/lib/db/client";
+import { META_API_VERSION } from "@/lib/meta/config";
 import {
   discoverAdAccounts,
   type DiscoveredAccount,
@@ -853,4 +856,127 @@ export async function testApiWebhook(_prev: FormState): Promise<FormState> {
   const result = await sendTestEvent(ctx.area.id);
   if (result.ok) return { ok: `Entregue · HTTP ${result.status}.` };
   return { error: `Não entregou: ${result.error ?? "sem resposta"}.` };
+}
+
+/* -------------------------------------------- API de Conversões da Meta */
+
+/** Confere se o token enxerga o pixel (GET /{pixel}). */
+async function checkPixel(pixelId: string, token: string): Promise<{ ok: true; name: string | null } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${META_API_VERSION}/${encodeURIComponent(pixelId)}?fields=id,name&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(10_000) },
+    );
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const body: any = await res.json().catch(() => null);
+    if (res.ok && body?.id) return { ok: true, name: body.name ?? null };
+    return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "erro de rede" };
+  }
+}
+
+/**
+ * Pixel, token, código de teste e espelho no navegador. Token em branco
+ * mantém o atual; tudo em branco remove a configuração (e desliga o envio).
+ */
+export async function saveCapiSettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+
+  const pixelId = String(formData.get("pixel_id") ?? "").trim();
+  const token = String(formData.get("access_token") ?? "").trim();
+  const testCode = String(formData.get("test_event_code") ?? "").trim();
+  const mirror = formData.get("mirror_browser") === "on" ? 1 : 0;
+  const db = await getDb();
+
+  const current = (await db
+    .prepare("SELECT enabled, access_token FROM meta_capi_settings WHERE area_id = ?")
+    .bind(ctx.area.id)
+    .first()) as { enabled: number; access_token: string | null } | null;
+
+  if (!pixelId && !token && !testCode) {
+    await db.prepare("DELETE FROM meta_capi_settings WHERE area_id = ?").bind(ctx.area.id).run();
+    await audit(ctx.area.id, ctx.user.email, "config.capi_remove", {});
+    revalidatePath("/integracoes");
+    return { ok: "Configuração da API de Conversões removida. Nada é enviado à Meta." };
+  }
+
+  if (!/^\d{5,20}$/.test(pixelId)) return { error: "ID do pixel inválido — é só o número (Gerenciador de Eventos → Configurações)." };
+  if (testCode && !/^[A-Za-z0-9]{3,32}$/.test(testCode)) return { error: "Código de teste inválido (ex.: TEST12345)." };
+  if (!token && !current?.access_token) return { error: "Cole o token de acesso da API de Conversões." };
+
+  let tokenCipher = current?.access_token ?? null;
+  if (token) {
+    const check = await checkPixel(pixelId, token);
+    if (!check.ok) {
+      return { error: `A Meta recusou o token para este pixel: ${check.error}. Gere o token em Gerenciador de Eventos → pixel → Configurações → API de Conversões.` };
+    }
+    tokenCipher = await encryptSecret(token);
+  }
+
+  await db
+    .prepare(
+      `INSERT INTO meta_capi_settings (area_id, enabled, pixel_id, access_token, test_event_code, mirror_browser, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT (area_id) DO UPDATE SET
+         pixel_id = excluded.pixel_id, access_token = excluded.access_token,
+         test_event_code = excluded.test_event_code, mirror_browser = excluded.mirror_browser,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(ctx.area.id, current?.enabled ?? 0, pixelId, tokenCipher, testCode || null, mirror)
+    .run();
+
+  await audit(ctx.area.id, ctx.user.email, "config.capi_save", {
+    pixel_id: pixelId,
+    test_event_code: Boolean(testCode),
+    mirror_browser: Boolean(mirror),
+    token_changed: Boolean(token),
+  });
+  revalidatePath("/integracoes");
+  return {
+    ok: current?.enabled
+      ? "Salvo. O envio para a Meta continua LIGADO."
+      : "Salvo. O envio está DESLIGADO — ligue a chave quando quiser começar a mandar para a Meta.",
+  };
+}
+
+/** Chave liga/desliga do envio para a Meta. O rastreio no painel não muda. */
+export async function setCapiEnabled(enabled: boolean): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+  const db = await getDb();
+
+  const row = (await db
+    .prepare("SELECT pixel_id, access_token FROM meta_capi_settings WHERE area_id = ?")
+    .bind(ctx.area.id)
+    .first()) as { pixel_id: string | null; access_token: string | null } | null;
+
+  if (enabled && (!row?.pixel_id || !row.access_token)) {
+    return { error: "Salve o pixel e o token antes de ligar o envio." };
+  }
+  if (row) {
+    await db
+      .prepare("UPDATE meta_capi_settings SET enabled = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE area_id = ?")
+      .bind(enabled ? 1 : 0, ctx.area.id)
+      .run();
+  }
+
+  await audit(ctx.area.id, ctx.user.email, enabled ? "config.capi_on" : "config.capi_off", {});
+  revalidatePath("/integracoes");
+  return { ok: enabled ? "Envio para a Meta LIGADO." : "Envio para a Meta DESLIGADO." };
+}
+
+/** Reenvia agora as falhas da área (o cron também tenta 1x por dia). */
+export async function retryCapiFailures(_prev: FormState): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+  try {
+    const { retried, sent } = await retryFailedCapi(ctx.area.id);
+    revalidatePath("/integracoes");
+    if (retried === 0) return { ok: "Nenhuma falha para reenviar." };
+    return { ok: `${sent} de ${retried} reenviado(s) com sucesso.` };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Falha ao reenviar." };
+  }
 }

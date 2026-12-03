@@ -8,9 +8,14 @@
  *  - gera/lê o user_id anônimo (cookie first-party + localStorage);
  *  - captura UTMs e referrer (e guarda o ad_id vindo de utm_content);
  *  - chama /api/identify e /api/event (page_view, initiate_checkout);
- *  - decora links de checkout (Hotmart/Kiwify) e WhatsApp com user_id e ad_id.
+ *  - decora links de checkout (Hotmart/Kiwify) e WhatsApp com user_id e ad_id;
+ *  - lê/cria os cookies _fbp e _fbc (este a partir do fbclid) e gera um
+ *    event_id por evento.
  *
- * Este script apenas ALIMENTA o painel. Não envia nada para Meta/GA4.
+ * O script só fala com o painel. Se a área LIGAR a API de Conversões da Meta
+ * (Integrações), é o servidor do painel que repassa os eventos à Meta. Com o
+ * "espelho no navegador" marcado, o /api/identify devolve o pixel e o script
+ * dispara nele o mesmo evento com o mesmo event_id (a Meta deduplica).
  */
 (function () {
   "use strict";
@@ -162,8 +167,56 @@
     }
   }
 
+  /* ------------------------------------------------------- cookies da Meta */
+
+  var FB_TTL = 60 * 60 * 24 * 90;
+
+  /**
+   * Grava no domínio mais alto que o navegador aceitar (loja.com.br, não
+   * www.), como o pixel faz. Sufixo público (ex.: vercel.app) é recusado em
+   * silêncio — aí cai para o domínio atual.
+   */
+  function setFbCookie(name, value) {
+    var secure = location.protocol === "https:" ? "; Secure" : "";
+    var base = name + "=" + value + "; Max-Age=" + FB_TTL + "; Path=/; SameSite=Lax" + secure;
+    var parts = location.hostname.split(".");
+    for (var i = parts.length - 2; i > 0; i--) {
+      document.cookie = base + "; Domain=." + parts.slice(i).join(".");
+      if (getCookie(name) === value) return;
+    }
+    document.cookie = base;
+  }
+
+  /** _fbp do pixel; sem pixel na página, cria no mesmo formato. */
+  function resolveFbp() {
+    var fbp = getCookie("_fbp");
+    if (/^fb\.\d\.\d+\.\d+$/.test(fbp || "")) return fbp;
+    fbp = "fb.1." + Date.now() + "." + Math.floor(1000000000 + Math.random() * 8999999999);
+    setFbCookie("_fbp", fbp);
+    return fbp;
+  }
+
+  /** _fbc a partir do fbclid da URL (o clique no anúncio). */
+  function resolveFbc() {
+    var fbc = getCookie("_fbc");
+    var fbclid = new URLSearchParams(location.search).get("fbclid");
+    if (fbclid && (!fbc || fbc.slice(-fbclid.length - 1) !== "." + fbclid)) {
+      fbc = "fb.1." + Date.now() + "." + fbclid;
+      setFbCookie("_fbc", fbc);
+    }
+    return fbc || null;
+  }
+
+  function newEventId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return generateId() + generateId();
+  }
+
   var USER_ID = resolveUserId();
   var UTMS = resolveUtms();
+  var FBP = resolveFbp();
+  var FBC = resolveFbc();
+  var PAGE_URL = location.origin + location.pathname;
   // Os anúncios usam utm_content={{ad.id}} — é daí que sai o ad_id.
   var AD_ID = UTMS.utm_content || null;
 
@@ -202,6 +255,9 @@
         return res && res.ok ? res.json() : null;
       })
       .then(function (body) {
+        if (body && typeof body.pixel === "string" && /^\d{5,20}$/.test(body.pixel)) {
+          enableMirror(body.pixel);
+        }
         // Se o servidor devolveu outro id (ex.: o nosso era inválido), adota.
         if (body && isValidId(body.userId) && body.userId !== USER_ID) {
           USER_ID = body.userId;
@@ -214,11 +270,78 @@
       });
   }
 
+  /* ---------------------------------------- espelho no pixel do navegador */
+
+  var MIRROR_NAMES = {
+    page_view: "PageView",
+    initiate_checkout: "InitiateCheckout",
+    view_content: "ViewContent",
+    lead: "Lead",
+    add_to_cart: "AddToCart",
+    add_payment_info: "AddPaymentInfo",
+    complete_registration: "CompleteRegistration",
+    contact: "Contact",
+    subscribe: "Subscribe",
+  };
+  var PIXEL = null;
+  var pending = []; // eventos que saíram antes de sabermos o pixel
+
+  function loadPixel() {
+    var w = window;
+    if (typeof w.fbq !== "function") {
+      var f = (w.fbq = function () {
+        f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments);
+      });
+      if (!w._fbq) w._fbq = f;
+      f.push = f;
+      f.loaded = true;
+      f.version = "2.0";
+      f.queue = [];
+      var s = document.createElement("script");
+      s.async = true;
+      s.src = "https://connect.facebook.net/en_US/fbevents.js";
+      (document.head || document.documentElement).appendChild(s);
+    }
+    try {
+      w.fbq("init", PIXEL, { external_id: USER_ID });
+    } catch (e) {}
+  }
+
+  function mirror(eventName, eventId) {
+    var name = MIRROR_NAMES[eventName];
+    if (!name) return;
+    if (!PIXEL) {
+      pending.push([eventName, eventId]);
+      return;
+    }
+    try {
+      window.fbq("trackSingle", PIXEL, name, {}, { eventID: eventId });
+    } catch (e) {}
+  }
+
+  function enableMirror(pixel) {
+    if (PIXEL) return;
+    PIXEL = pixel;
+    loadPixel();
+    var queued = pending;
+    pending = [];
+    for (var i = 0; i < queued.length; i++) mirror(queued[i][0], queued[i][1]);
+  }
+
   function track(eventName) {
-    var data = { userId: USER_ID, eventName: eventName };
+    var eventId = newEventId();
+    var data = {
+      userId: USER_ID,
+      eventName: eventName,
+      event_id: eventId,
+      page_url: PAGE_URL,
+      fbp: FBP,
+      fbc: FBC,
+    };
     for (var i = 0; i < UTM_FIELDS.length; i++) {
       data[UTM_FIELDS[i]] = UTMS[UTM_FIELDS[i]] || null;
     }
+    mirror(eventName, eventId);
     return post("/api/event", data).catch(function () {});
   }
 
@@ -238,6 +361,20 @@
       host === "api.whatsapp.com" ||
       host === "web.whatsapp.com"
     );
+  }
+
+  /** Qualquer checkout conhecido (para o initiate_checkout). */
+  var CHECKOUT_HOST =
+    /(hotmart|kiwify|kirvano|perfectpay|payt|cakto|hub\.la|hubla|ticto|cartpanda|ggcheckout|lastlink|eduzz|mundpay|monetizze|greenn|clkdmg|digitalmanager|assiny|doppus|frendz|herospark|kavoo|pagtrust|wiapy|wiven|yampi|checkout)/i;
+
+  function isCheckoutLink(anchor) {
+    if (anchor.hasAttribute("data-track-checkout")) return true;
+    try {
+      var url = new URL(anchor.getAttribute("href"), location.href);
+      return url.hostname !== location.hostname && CHECKOUT_HOST.test(url.hostname);
+    } catch (e) {
+      return false;
+    }
   }
 
   function setParam(url, key, value) {
@@ -309,6 +446,8 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
 
+  var checkoutSent = false;
+
   // Rede de segurança: decora no clique (captura) e marca o initiate_checkout.
   document.addEventListener(
     "click",
@@ -318,8 +457,12 @@
         : null;
       if (!anchor) return;
 
-      var isCheckout = decorateLink(anchor);
-      if (isCheckout) track("initiate_checkout");
+      var decorated = decorateLink(anchor);
+      // Um initiate_checkout por carregamento de página.
+      if ((decorated || isCheckoutLink(anchor)) && !checkoutSent) {
+        checkoutSent = true;
+        track("initiate_checkout");
+      }
     },
     true
   );
