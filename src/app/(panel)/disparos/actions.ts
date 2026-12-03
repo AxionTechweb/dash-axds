@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
@@ -13,6 +14,7 @@ import {
 import { DISPATCH_TRIGGERS, PARAM_KEYS } from "@/lib/meta-wa/constants";
 import { processDispatchQueue, resolveParams } from "@/lib/meta-wa/dispatch";
 import { toMetaPayload, validateTemplate, type TemplateSpec } from "@/lib/meta-wa/template-spec";
+import { createEmitter, deliverPending, messagePayload } from "@/lib/public-api/events";
 import { markTemplatePending } from "@/lib/push-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -170,19 +172,32 @@ export async function sendTestDispatch(
     values,
   );
 
-  await createAdminClient().from("wa_dispatch_log").insert({
-    area_id: ctx.area.id,
-    trigger: "manual",
-    campaign_label: "teste",
-    telefone: phone,
-    template_name: template.name,
-    template_language: template.language,
-    params: values,
-    status: result.ok ? "sent" : "failed",
-    error: result.ok ? null : result.error,
-    wamid: result.ok ? result.wamid : null,
-    sent_at: result.ok ? new Date().toISOString() : null,
-  });
+  const { data: row } = await createAdminClient()
+    .from("wa_dispatch_log")
+    .insert({
+      area_id: ctx.area.id,
+      trigger: "manual",
+      campaign_label: "teste",
+      telefone: phone,
+      template_name: template.name,
+      template_language: template.language,
+      params: values,
+      status: result.ok ? "sent" : "failed",
+      error: result.ok ? null : result.error,
+      wamid: result.ok ? result.wamid : null,
+      sent_at: result.ok ? new Date().toISOString() : null,
+    })
+    .select("id, area_id, telefone, template_name, template_language, trigger, source_ref, campaign_id, status, error, wamid, scheduled_at, sent_at")
+    .single();
+
+  // O envio de teste também vira evento do webhook da API pública (message.sent/failed).
+  if (row) {
+    const areaId = ctx.area.id;
+    const emit = createEmitter();
+    if (await emit(areaId, result.ok ? "message.sent" : "message.failed", messagePayload(row as never))) {
+      after(() => deliverPending({ areaId, limit: 20, maxMs: 20_000 }));
+    }
+  }
 
   await audit(ctx.area.id, ctx.user.email, "dispatch.test", { template: template.name });
   revalidatePath("/disparos");
