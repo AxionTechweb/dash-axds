@@ -227,7 +227,7 @@ export function CapiConnect({
           <Feedback state={state} />
         </div>
         <p className="text-xs text-muted-foreground">
-          O token é validado contra o pixel e cifrado antes de ir para o banco. Deixe tudo em
+          O token é validado na Meta e cifrado antes de ir para o banco. Se o pixel estiver errado, o primeiro envio aparece como falha no registro abaixo, com a mensagem da Meta. Deixe tudo em
           branco e salve para remover a configuração.
         </p>
       </form>

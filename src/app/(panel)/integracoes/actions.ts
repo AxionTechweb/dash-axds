@@ -860,17 +860,28 @@ export async function testApiWebhook(_prev: FormState): Promise<FormState> {
 
 /* -------------------------------------------- API de Conversões da Meta */
 
-/** Confere se o token enxerga o pixel (GET /{pixel}). */
-async function checkPixel(pixelId: string, token: string): Promise<{ ok: true; name: string | null } | { ok: false; error: string }> {
-  try {
-    const res = await fetch(
-      `https://graph.facebook.com/${META_API_VERSION}/${encodeURIComponent(pixelId)}?fields=id,name&access_token=${encodeURIComponent(token)}`,
+/**
+ * Confere o token antes de salvar.
+ *
+ * O token gerado em Gerenciador de Eventos → API de Conversões só ENVIA
+ * eventos: ler o pixel (GET /{pixel}) responde "(#100) Missing Permission"
+ * mesmo com tudo certo. Então:
+ * só GET /me, que valida o token em si (inválido/expirado → recusa). O
+ * pixel não dá para conferir sem enviar evento: pixel errado com token certo
+ * aparece como falha (com a mensagem da Meta) no registro do primeiro envio.
+ */
+async function checkToken(token: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const graph = (path: string) =>
+    fetch(
+      `https://graph.facebook.com/${META_API_VERSION}/${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(token)}`,
       { signal: AbortSignal.timeout(10_000) },
-    );
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const body: any = await res.json().catch(() => null);
-    if (res.ok && body?.id) return { ok: true, name: body.name ?? null };
-    return { ok: false, error: body?.error?.message ?? `HTTP ${res.status}` };
+    ).then(async (res) => ({ ok: res.ok, status: res.status, body: (await res.json().catch(() => null)) as { id?: string; error?: { code?: number; error_subcode?: number; message?: string } } | null }));
+  try {
+    const me = await graph("me?fields=id");
+    if (!me.ok || !me.body?.id) {
+      return { ok: false, error: `token inválido ou expirado (${me.body?.error?.message ?? `HTTP ${me.status}`})` };
+    }
+    return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "erro de rede" };
   }
@@ -908,9 +919,9 @@ export async function saveCapiSettings(_prev: FormState, formData: FormData): Pr
 
   let tokenCipher = current?.access_token ?? null;
   if (token) {
-    const check = await checkPixel(pixelId, token);
+    const check = await checkToken(token);
     if (!check.ok) {
-      return { error: `A Meta recusou o token para este pixel: ${check.error}. Gere o token em Gerenciador de Eventos → pixel → Configurações → API de Conversões.` };
+      return { error: `A Meta recusou: ${check.error}. Gere o token em Gerenciador de Eventos → pixel → Configurações → API de Conversões → Gerar token de acesso.` };
     }
     tokenCipher = await encryptSecret(token);
   }
