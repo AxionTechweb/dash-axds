@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { canAccessArea, getAccess } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
   const area = url.searchParams.get("area");
   const since = url.searchParams.get("since");
   if (!area) return NextResponse.json({ sales: [] });
+  if (!canAccessArea(await getAccess(), area)) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
 
   let q = db
     .from("purchases")

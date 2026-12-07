@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { signOut } from "@/app/(panel)/actions";
 import { cn } from "@/lib/utils";
 
-import { NAV_ITEMS } from "./nav";
+import { navItemsFor } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 
 /**
@@ -18,7 +18,7 @@ import { ThemeToggle } from "./theme-toggle";
  */
 const PINNED_HREFS = ["/dashboard", "/campanhas", "/vendas"];
 
-export function MobileDock({ userEmail }: { userEmail: string }) {
+export function MobileDock({ userEmail, isAdmin }: { userEmail: string; isAdmin: boolean }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
@@ -38,10 +38,11 @@ export function MobileDock({ userEmail }: { userEmail: string }) {
   }, [moreOpen]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
-  const pinned = PINNED_HREFS.map((href) => NAV_ITEMS.find((i) => i.href === href)).filter(
-    (i): i is (typeof NAV_ITEMS)[number] => Boolean(i),
+  const items = navItemsFor(isAdmin);
+  const pinned = PINNED_HREFS.map((href) => items.find((i) => i.href === href)).filter(
+    (i): i is (typeof items)[number] => Boolean(i),
   );
-  const more = NAV_ITEMS.filter((i) => !PINNED_HREFS.includes(i.href));
+  const more = items.filter((i) => !PINNED_HREFS.includes(i.href));
   const moreActive = moreOpen || more.some((i) => isActive(i.href));
 
   return (

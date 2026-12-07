@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SettingsForm } from "@/app/(panel)/integracoes/integration-forms";
 import { Card } from "@/components/ui/card";
+import { getAccess } from "@/lib/access";
 import { getActiveArea, getAreas } from "@/lib/areas";
 import { getBranding } from "@/lib/branding";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
@@ -26,7 +27,8 @@ export const metadata: Metadata = { title: "Configurações" };
 export const dynamic = "force-dynamic";
 
 export default async function ConfiguracoesPage() {
-  const [areas, activeArea, branding, cloudflareStatus] = await Promise.all([
+  const [access, areas, activeArea, branding, cloudflareStatus] = await Promise.all([
+    getAccess(),
     getAreas(),
     getActiveArea(),
     getBranding(),
@@ -66,8 +68,13 @@ export default async function ConfiguracoesPage() {
     .sort((a, b) => a.localeCompare(b, "pt-BR"))
     .map((produto) => ({ produto, tier: tierByProduct.get(produto) ?? "outro" }));
 
+  // Áreas e Branding são da instância: só a equipe admin mexe.
+  const admin = access?.isAdmin === true;
+
   return (
     <div className="space-y-6">
+      {admin ? (
+      <>
       <div className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Áreas</h2>
@@ -103,6 +110,8 @@ export default async function ConfiguracoesPage() {
           <BrandingForm branding={branding} />
         </Card>
       </div>
+      </>
+      ) : null}
 
       <div className="space-y-4">
         <div>

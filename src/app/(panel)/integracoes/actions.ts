@@ -372,7 +372,7 @@ export async function saveAdAccount(
   };
 
   const { error } = id
-    ? await admin.from("meta_ad_accounts").update(row).eq("id", id)
+    ? await admin.from("meta_ad_accounts").update(row).eq("id", id).eq("area_id", ctx.area.id)
     : await admin.from("meta_ad_accounts").insert(row);
 
   if (error) return { error: `Falha ao salvar: ${error.message}` };
@@ -400,7 +400,7 @@ export async function deleteAdAccount(
   if (!id) return { error: "Conta não informada." };
 
   const admin = createAdminClient();
-  const { error } = await admin.from("meta_ad_accounts").delete().eq("id", id);
+  const { error } = await admin.from("meta_ad_accounts").delete().eq("id", id).eq("area_id", ctx.area.id);
   if (error) return { error: `Falha ao remover: ${error.message}` };
 
   await audit(ctx.area.id, ctx.user.email, "config.meta_account_delete", { id });

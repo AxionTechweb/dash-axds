@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getAccess } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,11 +11,20 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  // Cliente só vê os avisos das áreas dele; admin vê todos.
+  const access = await getAccess();
+  if (!access) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!access.isAdmin && access.areaIds.length === 0) {
+    return NextResponse.json({ items: [] }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   const supabase = await createClient();
-  const { data } = await supabase
+  let query = supabase
     .from("audit_log")
     .select("id, created_at, details")
-    .eq("action", "notify.inapp")
+    .eq("action", "notify.inapp");
+  if (!access.isAdmin) query = query.in("area_id", access.areaIds);
+  const { data } = await query
     .order("created_at", { ascending: false })
     .limit(15);
 

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { isAdmin } from "@/lib/access";
 import { AREA_COOKIE } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -77,6 +78,7 @@ export async function createArea(
 ): Promise<AreaState> {
   const user = await getCurrentUser();
   if (!user) return { error: "Não autenticado." };
+  if (!(await isAdmin())) return { error: "Só a equipe admin pode mexer nas áreas." };
 
   const parsed = NameSchema.safeParse(formData.get("nome") ?? "");
   if (!parsed.success) {
@@ -114,6 +116,7 @@ export async function renameArea(
 ): Promise<AreaState> {
   const user = await getCurrentUser();
   if (!user) return { error: "Não autenticado." };
+  if (!(await isAdmin())) return { error: "Só a equipe admin pode mexer nas áreas." };
 
   const areaId = String(formData.get("areaId") ?? "");
   const parsed = NameSchema.safeParse(formData.get("nome") ?? "");
@@ -145,6 +148,7 @@ export async function deleteArea(
 ): Promise<AreaState> {
   const user = await getCurrentUser();
   if (!user) return { error: "Não autenticado." };
+  if (!(await isAdmin())) return { error: "Só a equipe admin pode mexer nas áreas." };
 
   const areaId = String(formData.get("areaId") ?? "");
   if (!areaId) return { error: "Área não informada." };

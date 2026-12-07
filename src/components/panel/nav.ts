@@ -24,7 +24,14 @@ export type NavItem = {
   label: string;
   icon: LucideIcon;
   section: NavSection;
+  /** Só aparece para a equipe admin (role 'admin'). */
+  adminOnly?: boolean;
 };
+
+/** Itens visíveis para quem está logado. */
+export function navItemsFor(isAdmin: boolean): NavItem[] {
+  return NAV_ITEMS.filter((i) => isAdmin || !i.adminOnly);
+}
 
 export const NAV_SECTIONS: { id: NavSection; label: string }[] = [
   { id: "analise", label: "Análise" },
@@ -46,5 +53,5 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/integracoes", label: "Integrações", icon: Plug, section: "operacao" },
   { href: "/regras", label: "Regras", icon: Zap, section: "operacao" },
   { href: "/configuracoes", label: "Configurações", icon: Settings, section: "operacao" },
-  { href: "/admin", label: "Admin", icon: ShieldCheck, section: "operacao" },
+  { href: "/admin", label: "Admin", icon: ShieldCheck, section: "operacao", adminOnly: true },
 ];

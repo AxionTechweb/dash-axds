@@ -13,7 +13,7 @@ import type { Branding } from "@/lib/branding";
 import { cn } from "@/lib/utils";
 
 import { AreaSwitcher } from "./area-switcher";
-import { NAV_ITEMS, NAV_SECTIONS } from "./nav";
+import { NAV_SECTIONS, navItemsFor } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 
 type SidebarProps = {
@@ -21,6 +21,7 @@ type SidebarProps = {
   areas: Area[];
   activeArea: Area | null;
   userEmail: string;
+  isAdmin: boolean;
 };
 
 /**
@@ -82,6 +83,7 @@ function SidebarContent({
   areas,
   activeArea,
   userEmail,
+  isAdmin,
   onNavigate,
 }: SidebarProps & { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -92,11 +94,11 @@ function SidebarContent({
         <Brand branding={branding} imgClassName="h-7 w-auto" />
       </div>
 
-      <AreaSwitcher areas={areas} activeArea={activeArea} />
+      <AreaSwitcher areas={areas} activeArea={activeArea} canCreate={isAdmin} />
 
       <nav className="flex-1 space-y-6 overflow-y-auto">
         {NAV_SECTIONS.map((section) => {
-          const items = NAV_ITEMS.filter((i) => i.section === section.id);
+          const items = navItemsFor(isAdmin).filter((i) => i.section === section.id);
           if (items.length === 0) return null;
 
           return (

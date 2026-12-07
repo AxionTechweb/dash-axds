@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 
+import { redirect } from "next/navigation";
+
 import { Card } from "@/components/ui/card";
+import { getAccess } from "@/lib/access";
 import { getAreas } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
+import { getBillingConfig, listPlans, listSubscriptions } from "@/lib/billing/service";
+import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { InviteForm, RemoveUserButton } from "./admin-forms";
+import { togglePlan } from "./billing-actions";
+import { AsaasKeyForm, PlanForm } from "./billing-forms";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -16,6 +23,7 @@ type PanelUser = {
   email: string;
   lastSignIn: string | null;
   createdAt: string;
+  role: string;
 };
 
 async function listPanelUsers(): Promise<PanelUser[]> {
@@ -27,7 +35,21 @@ async function listPanelUsers(): Promise<PanelUser[]> {
     });
     if (error || !data) return [];
 
+    // Papel + áreas de cada usuário (migration 0005).
+    const db = await getDb();
+    const roles = ((await db.prepare("SELECT id, role FROM auth_users").all()).results ??
+      []) as { id: string; role: string | null }[];
+    const members = ((await db
+      .prepare("SELECT m.user_id, a.nome FROM area_members m JOIN areas a ON a.id = m.area_id")
+      .all()).results ?? []) as { user_id: string; nome: string }[];
+    const roleOf = (id: string) => {
+      if (roles.find((r) => r.id === id)?.role === "admin") return "admin";
+      const nomes = members.filter((m) => m.user_id === id).map((m) => m.nome);
+      return nomes.length ? `cliente · ${nomes.join(", ")}` : "cliente · sem área";
+    };
+
     return data.users.map((u) => ({
+      role: roleOf(u.id),
       id: u.id,
       email: u.email ?? "—",
       lastSignIn: u.last_sign_in_at ?? null,
@@ -39,10 +61,15 @@ async function listPanelUsers(): Promise<PanelUser[]> {
 }
 
 export default async function AdminPage() {
-  const [currentUser, users, areas] = await Promise.all([
+  if (!(await getAccess())?.isAdmin) redirect("/dashboard");
+
+  const [currentUser, users, areas, billing, plans, subscriptions] = await Promise.all([
     getCurrentUser(),
     listPanelUsers(),
     getAreas(),
+    getBillingConfig(),
+    listPlans(),
+    listSubscriptions(),
   ]);
 
   const supabase = await createClient();
@@ -68,7 +95,7 @@ export default async function AdminPage() {
           </span>
         </div>
 
-        <InviteForm />
+        <InviteForm areas={areas.map((a) => ({ id: a.id, nome: a.nome }))} />
 
         {users.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-muted-foreground">
@@ -92,6 +119,7 @@ export default async function AdminPage() {
                     ) : null}
                   </p>
                   <p className="font-mono text-[0.68rem] text-muted-foreground">
+                    {user.role} ·{" "}
                     {user.lastSignIn
                       ? `último acesso ${new Date(user.lastSignIn).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
                       : "nunca acessou"}
@@ -105,6 +133,76 @@ export default async function AdminPage() {
             ))}
           </ul>
         )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
+          <span className="micro-label">Cobrança (Asaas)</span>
+          <span className="font-mono text-[0.68rem] text-muted-foreground">
+            {billing.conectado
+              ? `${billing.ambiente === "sandbox" ? "SANDBOX (teste)" : "produção"}${billing.contaNome ? ` · ${billing.contaNome}` : ""}`
+              : "desligado"}
+          </span>
+        </div>
+        <div className="space-y-6 p-4">
+          <AsaasKeyForm connected={billing.conectado} />
+
+          <div className="space-y-3">
+            <span className="micro-label">Planos</span>
+            {plans.map((plan) => (
+              <div key={plan.id} className="space-y-2 rounded-xl border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <a href={`/assinar/${plan.slug}`} target="_blank" className="font-mono text-primary hover:underline">
+                    /assinar/{plan.slug}
+                  </a>
+                  <form action={togglePlan}>
+                    <input type="hidden" name="id" value={plan.id} />
+                    <input type="hidden" name="ativo" value={plan.ativo ? "0" : "1"} />
+                    <button type="submit" className="text-muted-foreground hover:text-foreground">
+                      {plan.ativo ? "ativo · desativar" : "desativado · ativar"}
+                    </button>
+                  </form>
+                </div>
+                <PlanForm plan={plan} />
+              </div>
+            ))}
+            <div className="rounded-xl border border-dashed border-border p-3">
+              <PlanForm />
+            </div>
+            <p className="text-[0.7rem] text-muted-foreground">
+              Página com todos os planos ativos: <a href="/assinar" target="_blank" className="font-mono text-primary hover:underline">/assinar</a>.
+              Quem paga ganha uma área própria e recebe o convite por e-mail (vê só a área dele). Atraso de mais de 5 dias
+              ou cancelamento tira o acesso; pagou, volta.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <span className="micro-label">Assinaturas</span>
+            {subscriptions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhuma ainda.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {subscriptions.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate">
+                        {s.empresa || s.nome} <span className="text-muted-foreground">· {s.email}</span>
+                      </p>
+                      <p className="font-mono text-[0.68rem] text-muted-foreground">
+                        {s.plano_nome} · R$ {s.valor.toFixed(2).replace(".", ",")} · {s.forma === "cartao" ? "cartão" : "pix/boleto"}
+                        {s.ambiente === "sandbox" ? " · SANDBOX" : ""} ·{" "}
+                        {new Date(s.created_at).toLocaleDateString("pt-BR")}
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs">
+                      {{ pending: "aguardando pagamento", active: "ativa", overdue: "atrasada", canceled: "cancelada" }[s.status] ?? s.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </Card>
 
       <Card>
