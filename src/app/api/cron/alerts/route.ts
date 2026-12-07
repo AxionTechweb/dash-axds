@@ -7,8 +7,8 @@ import { runAlertsForAllAreas } from "@/lib/alerts";
  * GET /api/cron/alerts — avisos de WhatsApp (sem venda há 1h, conta de
  * anúncio desativada na Meta).
  *
- * Disparado por um agendador EXTERNO a cada ~15min — não pela Vercel Cron
- * nativa (plano Hobby só roda 1x/dia). Cada checagem já se protege contra
+ * Disparado pelo Cron Trigger da Cloudflare de hora em hora ("0 * * * *" em
+ * wrangler.jsonc / worker.ts). Cada checagem já se protege contra
  * spam internamente (alert_state / last_known_status) — pode rodar com
  * frequência sem se preocupar em repetir aviso.
  *

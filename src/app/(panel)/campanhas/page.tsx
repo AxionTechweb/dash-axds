@@ -168,6 +168,7 @@ export default async function CampanhasPage({
       // o snippet de captura própria (que é opcional).
       checkouts: entity.metaInitiateCheckout,
       views: entity.metaLandingPageView,
+      formLeads: entity.metaFormLeads,
       profit,
       roas: entity.spend > 0 ? revenue / entity.spend : 0,
       cpa: sales > 0 ? entity.spend / sales : 0,

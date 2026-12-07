@@ -171,7 +171,7 @@ export function demoMetaEntities(
   const campaignName = (id: string) => DEMO_CAMPAIGNS.find((c) => c.id === id)?.name ?? null;
 
   const base = (ids: string[]) => {
-    const t = { spend: 0, impressions: 0, clicks: 0, metaPurchases: 0, metaRevenue: 0, metaInitiateCheckout: 0, metaLandingPageView: 0 };
+    const t = { spend: 0, impressions: 0, clicks: 0, metaPurchases: 0, metaRevenue: 0, metaInitiateCheckout: 0, metaLandingPageView: 0, metaFormLeads: 0 };
     for (const id of ids) {
       const d = perAd.get(id)!;
       t.spend += d.spend;

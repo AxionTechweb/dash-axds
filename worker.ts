@@ -10,7 +10,8 @@ import { default as handler } from "./.open-next/worker.js";
 export const CRON_ROUTES: Record<string, string> = {
   "* * * * *": "/api/cron/webhooks",
   "*/5 * * * *": "/api/cron/dispatch",
-  "*/15 * * * *": "/api/cron/alerts",
+  "0 * * * *": "/api/cron/alerts",
+  "15 * * * *": "/api/cron/meta-leads",
   "7 * * * *": "/api/cron/rules",
   "0 21 * * *": "/api/cron/daily-summary",
   "30 3 * * *": "/api/cron/cleanup",

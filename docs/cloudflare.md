@@ -12,7 +12,7 @@ cliente por baixo é a camada `src/lib/db` sobre o D1.
 | Cliente compatível (from/select/eq/upsert...) | `src/lib/db/query.ts` |
 | Funções que eram SQL (`rate_limit_hit`, `identify_visitor`, `log_event`, cifra) | `src/lib/db/rpc.ts`, `src/lib/db/aes.ts` |
 | Login (bcrypt + sessão em cookie, reset/convite por e-mail) | `src/lib/db/auth.ts`, `src/lib/email/send.ts` (Resend) |
-| Crons (9) | `worker.ts` (`CRON_ROUTES`) + `triggers.crons` no `wrangler.jsonc` |
+| Crons (9: um por expressão) | `worker.ts` (`CRON_ROUTES`) + `triggers.crons` no `wrangler.jsonc` |
 | Cópia dos dados do Supabase | `scripts/migrate-from-supabase.mjs` |
 
 **Coluna nova no banco:** edite `d1/schema.src.sql`, crie `d1/migrations/000N_<nome>.sql`

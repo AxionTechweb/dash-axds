@@ -101,6 +101,19 @@ export function sumActions(list: unknown, type: string): number {
   }, 0);
 }
 
+/**
+ * Leads de formulário instantâneo (Lead Ads). A Meta reporta o mesmo número
+ * como `onsite_conversion.lead_grouped` e, em algumas contas/versões, como
+ * `leadgen_grouped` — usa o primeiro e só cai no segundo se ele faltar (somar
+ * os dois contaria em dobro). Não usa `lead`, que mistura com o lead do pixel.
+ */
+export function sumFormLeads(list: unknown): number {
+  return (
+    sumActions(list, "onsite_conversion.lead_grouped") ||
+    sumActions(list, "leadgen_grouped")
+  );
+}
+
 /** Contas de anúncio da área, com o ads_token já decifrado. SOMENTE no servidor. */
 export async function getAdAccounts(areaId: string): Promise<AdAccount[]> {
   const admin = createAdminClient();

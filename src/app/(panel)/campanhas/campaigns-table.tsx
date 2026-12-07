@@ -48,6 +48,8 @@ export type TableRow = {
   checkouts: number;
   /** Page view reportado pelo pixel da Meta. */
   views: number;
+  /** Leads de formulário instantâneo (Lead Ads) reportados pela Meta. */
+  formLeads: number;
   profit: number;
   roas: number;
   cpa: number;
@@ -251,6 +253,14 @@ export const METRICS: MetricDef[] = [
     total: (rows) => formatNumber(rows.reduce((s, r) => s + r.views, 0)),
   },
   {
+    id: "formLeads",
+    label: "Leads Formulário",
+    numeric: true,
+    value: (r) => r.formLeads,
+    format: (r) => formatNumber(r.formLeads),
+    total: (rows) => formatNumber(rows.reduce((s, r) => s + r.formLeads, 0)),
+  },
+  {
     id: "aov",
     label: "Ticket Médio (AOV)",
     numeric: true,
@@ -382,6 +392,7 @@ const DEFAULT_VISIBLE_IDS = new Set([
   "profit",
   "roas",
   "checkouts",
+  "formLeads",
   "cpa",
   "impressions",
   "cpm",

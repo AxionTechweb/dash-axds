@@ -8,6 +8,7 @@ import {
   getAdAccounts,
   normalizeAccountId,
   sumActions,
+  sumFormLeads,
   toYmd,
   type AdAccount,
 } from "./client";
@@ -54,6 +55,8 @@ export type MetaEntity = {
   /** Iniciar checkout / page view reportados pelo pixel da própria Meta. */
   metaInitiateCheckout: number;
   metaLandingPageView: number;
+  /** Leads de formulário instantâneo (Lead Ads) reportados pela Meta. */
+  metaFormLeads: number;
   /** ad_ids que compõem a linha — base da atribuição Last Click. */
   adIds: string[];
   /** Miniatura do criativo — só vem preenchida em level="ad" (ver fetchEntities). */
@@ -272,6 +275,7 @@ export async function getMetaEntities(
           metaRevenue: 0,
           metaInitiateCheckout: 0,
           metaLandingPageView: 0,
+          metaFormLeads: 0,
           adIds: [] as string[],
         };
 
@@ -288,6 +292,7 @@ export async function getMetaEntities(
           row.actions,
           "landing_page_view",
         );
+        entry.metaFormLeads += sumFormLeads(row.actions);
         if (!entry.campaignName && typeof row.campaign_name === "string") {
           entry.campaignName = row.campaign_name;
         }
@@ -326,6 +331,7 @@ export async function getMetaEntities(
           metaRevenue: 0,
           metaInitiateCheckout: 0,
           metaLandingPageView: 0,
+          metaFormLeads: 0,
           adIds: level === "ad" ? [id] : [],
         };
 

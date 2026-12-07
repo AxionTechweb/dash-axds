@@ -5,12 +5,14 @@ import { Card } from "@/components/ui/card";
 import { getActiveArea } from "@/lib/areas";
 import { getPlatform } from "@/lib/checkout/platforms";
 import { getJourneysByUserIds, getVisitorJourneys, isIndecisive } from "@/lib/events";
+import { getLeadSyncStatus, getMetaLeads } from "@/lib/meta/leads";
 import { resolvePeriod } from "@/lib/period";
 import { getProductTierMap, tierOf } from "@/lib/product-tiers";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { getVturbByAd } from "@/lib/vturb/metrics";
 
+import { LeadsTable, SyncLeadsButton } from "./leads-table";
 import { SalesTable, type SaleRow } from "./sales-table";
 import { VisitorJourneyTable } from "./visitor-journey-table";
 
@@ -26,6 +28,7 @@ type SearchParams = {
   plataforma?: string;
   q?: string;
   flag?: string;
+  comprou?: string;
 };
 
 function href(params: SearchParams, patch: Record<string, string>) {
@@ -46,7 +49,8 @@ export default async function VendasPage({
 }) {
   const params = await searchParams;
   const period = resolvePeriod(params);
-  const tab = params.tab === "eventos" ? "eventos" : "compras";
+  const tab =
+    params.tab === "eventos" ? "eventos" : params.tab === "leads" ? "leads" : "compras";
 
   const activeArea = await getActiveArea();
   if (!activeArea) {
@@ -67,6 +71,7 @@ export default async function VendasPage({
         {[
           { key: "compras", label: "Compras" },
           { key: "eventos", label: "Eventos" },
+          { key: "leads", label: "Leads" },
         ].map((item) => (
           <Link
             key={item.key}
@@ -91,8 +96,15 @@ export default async function VendasPage({
           to={period.to}
           supabase={supabase}
         />
-      ) : (
+      ) : tab === "eventos" ? (
         <EventosTab
+          areaId={activeArea.id}
+          params={params}
+          from={period.from}
+          to={period.to}
+        />
+      ) : (
+        <LeadsTab
           areaId={activeArea.id}
           params={params}
           from={period.from}
@@ -278,6 +290,86 @@ async function EventosTab({
       <p className="text-[0.7rem] text-muted-foreground">
         Uma linha por visitante (SRC), agrupando os eventos do período. Clique
         numa linha para ver a jornada completa.
+      </p>
+    </>
+  );
+}
+
+async function LeadsTab({
+  areaId,
+  params,
+  from,
+  to,
+}: {
+  areaId: string;
+  params: SearchParams;
+  from: Date;
+  to: Date;
+}) {
+  const converted =
+    params.comprou === "sim" ? "yes" : params.comprou === "nao" ? "no" : undefined;
+  const [rows, status] = await Promise.all([
+    getMetaLeads(areaId, from, to, { q: params.q, converted }),
+    getLeadSyncStatus(areaId),
+  ]);
+  const errors = status.filter((s) => s.lastError);
+  const neverSynced = status.length > 0 && status.every((s) => !s.lastRunAt);
+
+  return (
+    <>
+      <form className="flex flex-wrap items-center gap-2" action="/vendas">
+        <input type="hidden" name="tab" value="leads" />
+        {params.period ? (
+          <input type="hidden" name="period" value={params.period} />
+        ) : null}
+        <input
+          name="q"
+          defaultValue={params.q ?? ""}
+          placeholder="Buscar campanha, conjunto ou anúncio..."
+          aria-label="Buscar campanha, conjunto ou anúncio"
+          className="h-9 min-w-44 flex-1 rounded-md border border-border bg-[hsl(var(--input)/0.35)] px-3 text-sm"
+        />
+        <select
+          name="comprou"
+          defaultValue={params.comprou ?? ""}
+          aria-label="Compra"
+          className={selectClass}
+        >
+          <option value="">Todos os leads</option>
+          <option value="sim">Viraram compra</option>
+          <option value="nao">Ainda não compraram</option>
+        </select>
+        <button
+          type="submit"
+          className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
+        >
+          Filtrar
+        </button>
+        <SyncLeadsButton />
+      </form>
+
+      {status.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Conecte uma conta de anúncio da Meta em Integrações para receber os leads de formulário.
+        </p>
+      ) : null}
+      {errors.map((s) => (
+        <p
+          key={s.label}
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          {s.label}: {s.lastError}
+        </p>
+      ))}
+
+      <Card>
+        <LeadsTable rows={rows} />
+      </Card>
+      <p className="text-[0.7rem] text-muted-foreground">
+        Leads de formulário instantâneo da Meta, copiados de hora em hora
+        {neverSynced ? " (a primeira cópia busca os últimos 30 dias)" : ""}. Dados exibidos
+        mascarados (LGPD). &ldquo;Comprou&rdquo; = compra aprovada com o mesmo e-mail ou telefone depois do
+        lead. Clique numa linha para ver as respostas do formulário.
       </p>
     </>
   );

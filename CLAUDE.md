@@ -93,6 +93,9 @@ Guardamos em claro **apenas o necessário para o match** de compra ao visitante:
   e conciliação financeira.
 - `ip` e `user_agent` (visitors) e `ip` (events_log): atribuição/geo e antifraude básica.
 - `raw_webhook` (purchases): payload bruto para auditoria (pode conter PII do comprador).
+- `meta_leads` (D1): nome, e-mail, telefone e respostas dos **leads de formulário
+  instantâneo da Meta**, lidos com `leads_retrieval`. Servem para mostrar o lead na aba
+  Leads de /vendas (mascarado) e casar com compra aprovada por e-mail/telefone.
 
 Não coletamos mais do que isso. Exibição na UI é **mascarada**. GEO vem dos headers da
 Vercel (país/estado/cidade), sem provedor externo. Nenhum dado é enviado a plataformas
@@ -254,6 +257,13 @@ a da conta PayT.
 - Uma chamada com `time_increment=1` serve ao total **e** à série diária do gráfico.
 - Falha na Meta **nunca derruba o painel**: retorna zeros + mensagem, e os dados próprios
   continuam sendo exibidos.
+- **Leads de formulário (Lead Ads):** coluna "Leads Formulário" em /campanhas soma
+  `onsite_conversion.lead_grouped` (ou `leadgen_grouped`, nunca os dois; nunca `lead`,
+  que mistura o pixel). A aba **Leads** de /vendas lista cada lead: `/api/cron/meta-leads`
+  (de hora em hora, minuto 15) lê os anúncios com lead no período e chama `GET /{ad_id}/leads` com
+  `time_created`, gravando em `meta_leads` (idempotente pelo leadgen_id; `meta_lead_sync`
+  guarda até onde copiou e o último erro). Exige `leads_retrieval` + acesso à Página no
+  token da conta. Código em `src/lib/meta/leads.ts` e `lead-fields.ts` (parser puro).
 
 ## Regras e cron (Fase 7)
 
