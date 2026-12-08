@@ -1251,7 +1251,12 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
     // data.commissions) — confirmado numa implementação de referência.
     amountInCents: false,
     trackingParam: "xcod",
-    auth: { mode: "header-token", headers: ["x-webhook-token", "x-api-token", "authorization"] },
+    // Observado em webhooks reais desta instalação (08/12/2026): a PagTrust manda
+    // o token em `x-pagtrust-token` e repete em `x-hotmart-hottok` (formato Hotmart).
+    auth: {
+      mode: "header-token",
+      headers: ["x-pagtrust-token", "x-hotmart-hottok", "x-webhook-token", "x-api-token", "authorization"],
+    },
     pipedTrackingOrder: ["source", "medium", "campaign", "term", "content"],
     adIdSegment: "last",
     secretLabel: "Segredo do webhook",
@@ -1264,7 +1269,7 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
     ],
     caveats: [
       "NÃO CONFIRMADO nesta instalação: a estrutura do payload (igual à Hotmart) vem de uma implementação de referência já em produção, não de um payload cru daqui.",
-      "Header de autenticação é PALPITE — a PagTrust não tem doc pública conhecida. Confira pelo log quando falhar.",
+      "Autenticação: a PagTrust manda o token em x-pagtrust-token (e repete em x-hotmart-hottok) — visto nos webhooks reais; o payload em si ainda não foi conferido.",
       "'adress' (sem o 'd' duplo) é como o payload de referência escreve endereço — os dois (adress/address) são tentados.",
     ],
     paths: {
