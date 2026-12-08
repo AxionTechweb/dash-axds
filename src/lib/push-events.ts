@@ -82,12 +82,12 @@ export async function notifyPurchaseChange(input: {
   const product = input.produto ? ` · ${input.produto}` : "";
 
   if (input.status === "approved") {
-    await sendPush({ title: "💰 Venda aprovada", body: `${value}${product}`, url: "/vendas" });
+    await sendPush({ title: "💰 Venda aprovada", body: `${value}${product}`, url: "/vendas" }, input.areaId);
     await checkMonthlyGoal(input.areaId);
   } else if (input.status === "refunded") {
-    await sendPush({ title: "↩️ Reembolso", body: `${value}${product}`, url: "/vendas" });
+    await sendPush({ title: "↩️ Reembolso", body: `${value}${product}`, url: "/vendas" }, input.areaId);
   } else if (input.status === "chargeback") {
-    await sendPush({ title: "⚠️ Chargeback", body: `${value}${product}`, url: "/vendas" });
+    await sendPush({ title: "⚠️ Chargeback", body: `${value}${product}`, url: "/vendas" }, input.areaId);
   }
 }
 
@@ -107,7 +107,7 @@ async function checkMonthlyGoal(areaId: string): Promise<void> {
       body: `${formatCurrency(revenue, settings.currency)} de ${formatCurrency(settings.revenueGoal, settings.currency)}. Bora pra próxima.`,
       url: "/dashboard",
       tag: "monthly-goal",
-    });
+    }, areaId);
   }
 }
 
@@ -152,7 +152,7 @@ export async function sendDailySummary(areaId: string): Promise<{ sent: boolean;
     body: `${phrase.replace("{v}", value)}\n${totals.sales} venda(s) · Gasto ${formatCurrency(adSpend, settings.currency)}`,
     url: "/dashboard",
     tag: `daily-summary-${ymd}`,
-  });
+  }, areaId);
   return { sent: true, profit };
 }
 
@@ -217,7 +217,7 @@ export async function checkTemplateStatus(areaId: string): Promise<void> {
         body: `"${t.name}" foi aprovado pela Meta e já pode ser usado nos disparos.`,
         url: "/disparos/templates",
       };
-      await sendPush({ ...notice, tag: `tpl-${key}` });
+      await sendPush({ ...notice, tag: `tpl-${key}` }, areaId);
       await notifyInApp(areaId, notice);
     } else if (t.status === "REJECTED" && (await claimOnce(areaId, `tpl_rejected:${key}`))) {
       const notice = {
@@ -225,7 +225,7 @@ export async function checkTemplateStatus(areaId: string): Promise<void> {
         body: `"${t.name}" foi reprovado pela Meta${t.rejectedReason ? ` (${t.rejectedReason})` : ""}.`,
         url: "/disparos/templates",
       };
-      await sendPush({ ...notice, tag: `tpl-${key}` });
+      await sendPush({ ...notice, tag: `tpl-${key}` }, areaId);
       await notifyInApp(areaId, notice);
     }
   }
@@ -282,7 +282,7 @@ export async function checkNoSalesPush(areaId: string): Promise<void> {
       : `Nenhuma venda registrada e os anúncios já gastaram ${formatCurrency(meta.insights.spend)} hoje.`,
     url: "/campanhas",
     tag: "no-sales",
-  });
+  }, areaId);
 
   await admin
     .from("alert_state")

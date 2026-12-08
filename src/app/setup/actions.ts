@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { authAttemptAllowed } from "@/lib/auth-guard";
 import { getSetupToken } from "@/lib/env";
+import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type SetupState = { error?: string };
@@ -83,14 +84,19 @@ export async function runSetup(
     const admin = createAdminClient();
 
     // 1) Primeiro admin (e-mail já confirmado — signup público segue OFF).
-    const { error: userError } = await admin.auth.admin.createUser({
+    const { data: created, error: userError } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
     });
-    if (userError) {
-      return { error: `Não foi possível criar o usuário: ${userError.message}` };
+    if (userError || !created.user) {
+      return { error: `Não foi possível criar o usuário: ${userError?.message ?? "sem usuário"}` };
     }
+    // Quem instala é admin (vê todas as áreas). Sem role, viraria cliente sem área.
+    await (await getDb())
+      .prepare("UPDATE auth_users SET role = 'admin' WHERE id = ?")
+      .bind(created.user.id)
+      .run();
 
     // 2) Primeira área + linha de settings correspondente.
     const { data: area, error: areaError } = await admin

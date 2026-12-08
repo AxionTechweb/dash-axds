@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
+import { getAccess } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -18,14 +19,22 @@ export type Area = {
 
 export const AREA_COOKIE = "area_id";
 
-/** Lista as áreas da instância (ordenadas por criação). */
+/**
+ * Áreas que o usuário logado pode ver (ordenadas por criação): admin vê todas,
+ * cliente só as dele (`area_members`). Sem login, nenhuma.
+ */
 export const getAreas = cache(async (): Promise<Area[]> => {
   try {
+    const access = await getAccess();
+    if (!access) return [];
+    if (!access.isAdmin && access.areaIds.length === 0) return [];
+
     const supabase = await createClient();
-    const { data, error } = await supabase
+    let query = supabase
       .from("areas")
-      .select("id, nome, revenue_goal, created_at")
-      .order("created_at", { ascending: true });
+      .select("id, nome, revenue_goal, created_at");
+    if (!access.isAdmin) query = query.in("id", access.areaIds);
+    const { data, error } = await query.order("created_at", { ascending: true });
 
     if (error || !data) return [];
     return data as Area[];

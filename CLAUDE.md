@@ -67,6 +67,24 @@ Um **painel de LEITURA e análise** de tracking e atribuição de anúncios. O s
 - Quase toda tabela tem `area_id` (indexado). Branding é **global** da instância. O painel
   inteiro filtra pela área ativa. Endpoints públicos identificam a área por token/parâmetro.
 
+### Acesso por área (D1, migration 0005, dez/2026)
+- `auth_users.role`: `'admin'` = equipe (todas as áreas, Admin, Branding, criar/apagar áreas).
+  Qualquer outro valor (inclusive NULL) = **cliente**, que só vê as áreas de `area_members`.
+- `src/lib/access.ts` (`getAccess`, `canAccessArea`, `isAdmin`) é a fonte. `getAreas()` já
+  filtra, então `getActiveArea()` nunca devolve área alheia (cookie forjado cai na 1ª permitida).
+- **Toda action que recebe id do form** (update/delete por `id`) tem que filtrar também por
+  `area_id` da área ativa. Rota que recebe `area` por parâmetro usa `canAccessArea`.
+- Push (`sendPush(payload, areaId)`) vai só para admins + clientes da área.
+
+### Assinatura (checkout próprio Asaas, migration 0006)
+- Público: `/assinar` (planos) e `/assinar/<slug>` → cria cliente + assinatura mensal no Asaas
+  e manda para a 1ª fatura (`invoiceUrl`). Cartão = `CREDIT_CARD` (cobra sozinho); Pix/boleto =
+  `UNDEFINED` (fatura todo mês).
+- Webhook `/api/billing/asaas` (header `asaas-access-token`, só o hash fica no banco; criado
+  sozinho ao colar a chave no Admin). 1º pagamento → cria área + usuário `cliente` + convite.
+  Atraso > 5 dias (`OVERDUE_GRACE_DAYS`) ou cancelamento esconde a área do cliente; pagou, volta.
+- Lógica em `src/lib/billing/{asaas,service}.ts`; Admin › Cobrança (chave, planos, assinaturas).
+
 ### Segredos e criptografia
 - Em **env**, só infra: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `SUPABASE_SERVICE_ROLE_KEY`, `ENCRYPTION_KEY`, `SETUP_TOKEN`, `CRON_SECRET`. Nada

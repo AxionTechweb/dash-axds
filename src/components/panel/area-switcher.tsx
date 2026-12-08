@@ -19,9 +19,12 @@ import { createArea, selectArea, type AreaState } from "@/app/(panel)/actions";
 export function AreaSwitcher({
   areas,
   activeArea,
+  canCreate = false,
 }: {
   areas: Area[];
   activeArea: Area | null;
+  /** "Nova área" só para admin. */
+  canCreate?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [switching, startTransition] = useTransition();
@@ -77,10 +80,11 @@ export function AreaSwitcher({
               </DropdownMenu.Item>
             ))}
 
-            {areas.length > 0 ? (
+            {canCreate && areas.length > 0 ? (
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
             ) : null}
 
+            {canCreate ? (
             <DropdownMenu.Item asChild>
               <button
                 type="button"
@@ -91,6 +95,7 @@ export function AreaSwitcher({
                 Nova área
               </button>
             </DropdownMenu.Item>
+            ) : null}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>

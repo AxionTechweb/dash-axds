@@ -16,6 +16,7 @@ type HeaderProps = {
   areas: Area[];
   activeArea: Area | null;
   userEmail: string;
+  isAdmin: boolean;
   /** Faturamento do período. */
   revenue: number;
   /** Meta de faturamento (settings da área é a fonte da verdade). */
@@ -29,6 +30,7 @@ export function Header({
   areas,
   activeArea,
   userEmail,
+  isAdmin,
   revenue,
   goal,
   currency,
@@ -44,6 +46,7 @@ export function Header({
             areas={areas}
             activeArea={activeArea}
             userEmail={userEmail}
+            isAdmin={isAdmin}
           />
         ) : null}
 

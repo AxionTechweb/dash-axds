@@ -54,7 +54,7 @@ export async function saveRule(
   const row = { ...parsed.data, area_id: ctx.area.id };
 
   const { error } = id
-    ? await admin.from("automation_rules").update(row).eq("id", id)
+    ? await admin.from("automation_rules").update(row).eq("id", id).eq("area_id", ctx.area.id)
     : await admin.from("automation_rules").insert(row);
 
   if (error) return { error: `Falha ao salvar: ${error.message}` };
@@ -80,7 +80,7 @@ export async function toggleRule(formData: FormData) {
   if (!id) return;
 
   const admin = createAdminClient();
-  await admin.from("automation_rules").update({ ativa }).eq("id", id);
+  await admin.from("automation_rules").update({ ativa }).eq("id", id).eq("area_id", ctx.area.id);
 
   revalidatePath("/regras");
 }
@@ -93,7 +93,7 @@ export async function deleteRule(formData: FormData) {
   if (!id) return;
 
   const admin = createAdminClient();
-  await admin.from("automation_rules").delete().eq("id", id);
+  await admin.from("automation_rules").delete().eq("id", id).eq("area_id", ctx.area.id);
 
   await admin.from("audit_log").insert({
     area_id: ctx.area.id,

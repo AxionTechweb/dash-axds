@@ -151,7 +151,7 @@ export async function runRule(
         title: "🔴 Regra pausou um anúncio",
         body: `"${rule.nome}" pausou "${entity.name}" (${metricLabel}).`,
         url: "/regras",
-      });
+      }, rule.area_id);
     } else if (actionTaken === "falha ao pausar") {
       await notifyArea(
         rule.area_id,
@@ -161,7 +161,7 @@ export async function runRule(
         title: "⚠️ Regra não conseguiu pausar",
         body: `"${rule.nome}" tentou pausar "${entity.name}" e falhou: ${errorMessage}.`,
         url: "/regras",
-      });
+      }, rule.area_id);
     } else {
       await notifyArea(
         rule.area_id,

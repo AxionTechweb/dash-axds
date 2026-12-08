@@ -6,6 +6,7 @@ import { MobileDock } from "@/components/panel/mobile-dock";
 import { NavLoader } from "@/components/panel/nav-loader";
 import { Sidebar } from "@/components/panel/sidebar";
 import { ValuesProvider } from "@/components/panel/values-context";
+import { getAccess } from "@/lib/access";
 import { getActiveArea, getAreas } from "@/lib/areas";
 import { displayName, getCurrentUser } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
@@ -28,7 +29,8 @@ export default async function PanelLayout({
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
   // Tudo que depende só da área sai em paralelo (antes eram 3 etapas em fila).
-  const [branding, areas, activeArea] = await Promise.all([
+  const [access, branding, areas, activeArea] = await Promise.all([
+    getAccess(),
     getBranding(),
     getAreas(),
     getActiveArea(),
@@ -50,6 +52,7 @@ export default async function PanelLayout({
     areas,
     activeArea,
     userEmail: user.email ?? "",
+    isAdmin: access?.isAdmin === true,
   };
 
   return (
@@ -67,7 +70,7 @@ export default async function PanelLayout({
         {/* pb extra no celular: espaço para o dock flutuante não cobrir o conteúdo. */}
         <main className="p-4 pb-28 lg:p-6">{children}</main>
       </div>
-      <MobileDock userEmail={user.email ?? ""} />
+      <MobileDock userEmail={user.email ?? ""} isAdmin={access?.isAdmin === true} />
       {/* useSearchParams exige Suspense no App Router. */}
       <Suspense fallback={null}>
         <NavLoader />

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { isAdmin } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -48,6 +49,7 @@ export async function saveBranding(
 ): Promise<BrandingState> {
   const user = await getCurrentUser();
   if (!user) return { error: "Não autenticado." };
+  if (!(await isAdmin())) return { error: "Só a equipe admin muda a marca." };
 
   const parsed = BrandingSchema.safeParse({
     product_name: formData.get("product_name"),

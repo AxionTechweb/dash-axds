@@ -24,6 +24,7 @@ const PUBLIC_PATHS = [
   "/redefinir-senha",
   "/docs",
   "/privacidade",
+  "/assinar",
 ];
 
 function isPublic(pathname: string): boolean {

@@ -209,7 +209,7 @@ async function checkPixOutageAlert(areaId: string): Promise<void> {
       body: `${stuckCount} pagamentos via PIX presos em "aguardando pagamento" há mais de 15 min.`,
       url: "/vendas",
       tag: "pix-outage",
-    });
+    }, areaId);
   }
 }
 
@@ -239,7 +239,7 @@ async function checkAccountStatusAlerts(areaId: string): Promise<void> {
         body: `"${account.label}" foi desativada na Meta (${label}). As campanhas pararam.`,
         url: "/integracoes",
         tag: `account-${account.ad_account_id}`,
-      });
+      }, areaId);
     }
 
     // Só pra exibição/depuração — a decisão de alertar não depende mais disso.
@@ -277,7 +277,7 @@ async function checkAdRejectionAlerts(areaId: string): Promise<void> {
           body: `"${ad.name}" foi reprovado na Meta. Motivo: ${reason}`,
           url: "/criativos",
           tag: `ad-rejected-${ad.id}`,
-        });
+        }, areaId);
       }
     }
   }

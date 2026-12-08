@@ -2,6 +2,7 @@ import "server-only";
 
 import webpush from "web-push";
 
+import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -10,8 +11,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT); sem elas, tudo aqui
  * vira no-op silencioso.
  *
- * Painel single-tenant: todo aviso vai para todos os aparelhos inscritos
- * (tabela push_subscriptions). Inscrição expirada (404/410) é apagada.
+ * Aviso de uma área vai só para os aparelhos de quem vê aquela área: admins
+ * (role 'admin') e clientes ligados a ela em area_members (migration 0005). Inscrição expirada (404/410) é apagada.
  * Nunca lança — falha de push não pode derrubar webhook nem cron.
  */
 
@@ -75,13 +76,24 @@ async function deliver(rows: SubscriptionRow[], payload: PushPayload): Promise<n
   return sent;
 }
 
-/** Envia para TODOS os aparelhos inscritos. Devolve quantos receberam. */
-export async function sendPush(payload: PushPayload): Promise<number> {
+/**
+ * Envia para quem vê a área `areaId` (admins + clientes da área).
+ * Devolve quantos aparelhos receberam.
+ */
+export async function sendPush(payload: PushPayload, areaId: string): Promise<number> {
   try {
-    const { data } = await createAdminClient()
-      .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth");
-    return await deliver((data ?? []) as SubscriptionRow[], payload);
+    const db = await getDb();
+    const r = await db
+      .prepare(
+        `SELECT s.id, s.endpoint, s.p256dh, s.auth
+           FROM push_subscriptions s
+           JOIN auth_users u ON u.id = s.user_id
+          WHERE u.role = 'admin'
+             OR EXISTS (SELECT 1 FROM area_members m WHERE m.user_id = s.user_id AND m.area_id = ?)`,
+      )
+      .bind(areaId)
+      .all();
+    return await deliver((r.results ?? []) as SubscriptionRow[], payload);
   } catch (err) {
     console.error("[push] sendPush:", err);
     return 0;
