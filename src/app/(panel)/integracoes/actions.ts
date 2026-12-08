@@ -991,3 +991,166 @@ export async function retryCapiFailures(_prev: FormState): Promise<FormState> {
     return { error: err instanceof Error ? err.message : "Falha ao reenviar." };
   }
 }
+
+/* ------------------------------------- mensagem automática p/ leads da Meta */
+
+const FRAGMENT_PREFIX = "frag:";
+
+/**
+ * Texto-base + frases por resposta. Os campos de frase chegam como
+ * `frag:<pergunta>|<resposta>` (cada parte com encodeURIComponent).
+ */
+export async function saveLeadMessage(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+
+  const template = String(formData.get("template") ?? "").trim();
+  if (!template) return { error: "Escreva o texto-base da mensagem." };
+  if (template.length > 3000) return { error: "Texto-base longo demais (máx. 3000 caracteres)." };
+
+  const fragments: Record<string, Record<string, string>> = {};
+  for (const [name, value] of formData.entries()) {
+    if (!name.startsWith(FRAGMENT_PREFIX) || typeof value !== "string") continue;
+    const text = value.trim();
+    if (!text) continue;
+    const [q, a] = name.slice(FRAGMENT_PREFIX.length).split("|");
+    if (q === undefined || a === undefined) continue;
+    const question = decodeURIComponent(q);
+    const answer = decodeURIComponent(a);
+    (fragments[question] ??= {})[answer] = text.slice(0, 600);
+  }
+
+  const db = await getDb();
+  await db
+    .prepare(
+      `INSERT INTO lead_message_settings (area_id, template, fragments, updated_at)
+       VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT (area_id) DO UPDATE SET
+         template = excluded.template, fragments = excluded.fragments, updated_at = excluded.updated_at`,
+    )
+    .bind(ctx.area.id, template, JSON.stringify(fragments))
+    .run();
+
+  await audit(ctx.area.id, ctx.user.email, "config.lead_message_save", {
+    phrases: Object.values(fragments).reduce((n, a) => n + Object.keys(a).length, 0),
+  });
+  revalidatePath("/integracoes");
+  return { ok: "Mensagem salva." };
+}
+
+/**
+ * Liga/desliga o envio automático. Ao LIGAR, grava enabled_at = agora: só
+ * leads que chegarem a partir daqui recebem mensagem.
+ */
+export async function setLeadMessageEnabled(enabled: boolean): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+  const db = await getDb();
+
+  if (enabled) {
+    const row = (await db
+      .prepare("SELECT template FROM lead_message_settings WHERE area_id = ?")
+      .bind(ctx.area.id)
+      .first()) as { template: string | null } | null;
+    if (!row?.template?.trim()) return { error: "Salve o texto da mensagem antes de ligar." };
+    const wa = await db
+      .prepare("SELECT 1 FROM whatsapp_integrations WHERE area_id = ? AND enabled = 1 AND api_key IS NOT NULL")
+      .bind(ctx.area.id)
+      .first();
+    if (!wa) return { error: "Conecte o WhatsApp (Evolution API) no card de avisos antes de ligar." };
+    await db
+      .prepare(
+        `UPDATE lead_message_settings SET enabled = 1,
+           enabled_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE area_id = ?`,
+      )
+      .bind(ctx.area.id)
+      .run();
+  } else {
+    await db
+      .prepare("UPDATE lead_message_settings SET enabled = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE area_id = ?")
+      .bind(ctx.area.id)
+      .run();
+  }
+
+  await audit(ctx.area.id, ctx.user.email, enabled ? "config.lead_message_on" : "config.lead_message_off", {});
+  revalidatePath("/integracoes");
+  return {
+    ok: enabled
+      ? "LIGADO. Cada lead novo (a partir de agora) recebe a mensagem no WhatsApp."
+      : "DESLIGADO. Nenhuma mensagem automática sai.",
+  };
+}
+
+/**
+ * Webhook "leadgen" da Meta: guarda App ID + App Secret (cifrado), gera o
+ * verify token, assina o app e instala o app nas Páginas.
+ */
+export async function connectLeadgenWebhook(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+
+  const appId = String(formData.get("app_id") ?? "").trim();
+  const appSecret = String(formData.get("app_secret") ?? "").trim();
+  const callbackBase = String(formData.get("callback_base") ?? "").trim();
+  if (!/^\d{5,25}$/.test(appId)) return { error: "App ID inválido — é o número em developers.facebook.com → seu app." };
+  if (appSecret && !/^[a-f0-9]{32}$/i.test(appSecret)) {
+    return { error: "App Secret inválido — 32 caracteres, em Configurações → Básico do app." };
+  }
+  if (!/^https:\/\/[^\s/]+$/.test(callbackBase)) return { error: "O painel precisa estar em https para a Meta chamar o webhook." };
+
+  const db = await getDb();
+  const current = (await db
+    .prepare("SELECT app_secret, verify_token FROM meta_leadgen_webhook WHERE area_id = ?")
+    .bind(ctx.area.id)
+    .first()) as { app_secret: string | null; verify_token: string | null } | null;
+  if (!appSecret && !current?.app_secret) return { error: "Cole o App Secret." };
+
+  const { decryptSecret } = await import("@/lib/crypto");
+  const secretPlain = appSecret || (await decryptSecret(current!.app_secret!));
+  const secretCipher = appSecret ? await encryptSecret(appSecret) : current!.app_secret!;
+  const verifyToken = current?.verify_token ?? crypto.randomUUID().replace(/-/g, "");
+
+  await db
+    .prepare(
+      `INSERT INTO meta_leadgen_webhook (area_id, app_id, app_secret, verify_token, updated_at)
+       VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT (area_id) DO UPDATE SET
+         app_id = excluded.app_id, app_secret = excluded.app_secret,
+         verify_token = excluded.verify_token, updated_at = excluded.updated_at`,
+    )
+    .bind(ctx.area.id, appId, secretCipher, verifyToken)
+    .run();
+
+  const area = (await db
+    .prepare("SELECT public_token FROM areas WHERE id = ?")
+    .bind(ctx.area.id)
+    .first()) as { public_token: string } | null;
+  const callbackUrl = `${callbackBase}/api/webhook/meta-leads?a=${area?.public_token ?? ""}`;
+
+  const { subscribeApp, subscribePages } = await import("@/lib/meta/leadgen-webhook");
+  const app = await subscribeApp(appId, secretPlain, callbackUrl, verifyToken);
+  const pages = app.ok ? await subscribePages(ctx.area.id) : { pages: [], error: null };
+
+  await audit(ctx.area.id, ctx.user.email, "config.leadgen_webhook", {
+    app_id: appId,
+    secret_changed: Boolean(appSecret),
+    app_ok: app.ok,
+    pages: pages.pages.map((p) => ({ name: p.name, ok: p.ok })),
+  });
+  revalidatePath("/integracoes");
+
+  if (!app.ok) {
+    return { error: `Salvo, mas a Meta recusou a assinatura do app: ${app.error}. Confira App ID/Secret e se o app está publicado (Live).` };
+  }
+  if (pages.error) {
+    return { error: `App assinado, mas nenhuma Página foi instalada: ${pages.error}. O token da conta precisa de pages_show_list e pages_manage_metadata.` };
+  }
+  const okPages = pages.pages.filter((p) => p.ok).map((p) => p.name);
+  const failed = pages.pages.filter((p) => !p.ok).map((p) => `${p.name} (${p.error})`);
+  return {
+    ...(failed.length ? { error: `Falhou em: ${failed.join("; ")}` } : {}),
+    ok: `Webhook conectado. Páginas recebendo leads na hora: ${okPages.join(", ") || "nenhuma"}.`,
+  };
+}

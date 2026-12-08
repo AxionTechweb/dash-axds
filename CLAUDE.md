@@ -96,6 +96,8 @@ Guardamos em claro **apenas o necessário para o match** de compra ao visitante:
 - `meta_leads` (D1): nome, e-mail, telefone e respostas dos **leads de formulário
   instantâneo da Meta**, lidos com `leads_retrieval`. Servem para mostrar o lead na aba
   Leads de /vendas (mascarado) e casar com compra aprovada por e-mail/telefone.
+- `lead_auto_messages` (D1): telefone e texto da mensagem automática enviada a cada lead
+  (trava anti-duplicidade e registro do que saiu).
 
 Não coletamos mais do que isso. Exibição na UI é **mascarada**. GEO vem dos headers da
 Vercel (país/estado/cidade), sem provedor externo. Nenhum dado é enviado a plataformas
@@ -264,6 +266,16 @@ a da conta PayT.
   `time_created`, gravando em `meta_leads` (idempotente pelo leadgen_id; `meta_lead_sync`
   guarda até onde copiou e o último erro). Exige `leads_retrieval` + acesso à Página no
   token da conta. Código em `src/lib/meta/leads.ts` e `lead-fields.ts` (parser puro).
+- **Mensagem automática para leads** (card em Integrações): cada lead NOVO de formulário
+  recebe uma mensagem de WhatsApp pela Evolution, montada com o texto-base + uma frase por
+  resposta (`lead_message_settings`, tudo editado no painel — nenhuma frase no código;
+  compositor puro em `src/lib/meta/lead-message.ts`). Nasce **DESLIGADA**; só leads criados
+  depois de ligar (`enabled_at`) e com menos de 24 h; respeita `wa_optouts`; trava de 1
+  mensagem por lead em `lead_auto_messages`. Gatilhos: webhook `leadgen` da Meta
+  (`/api/webhook/meta-leads?a=<public_token>`, handshake por verify token + assinatura
+  `X-Hub-Signature-256` com o App Secret cifrado em `meta_leadgen_webhook`) e, como rede de
+  segurança, o cron de hora em hora. O app da Meta precisa estar **Live**; o token precisa de
+  `leads_retrieval`, `pages_show_list` e `pages_manage_metadata`.
 
 ## Regras e cron (Fase 7)
 

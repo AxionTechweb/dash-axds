@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 import { getAdAccounts, normalizeAccountId, sumFormLeads, toYmd, type AdAccount } from "./client";
 import { META_GRAPH_BASE, META_RATE_LIMIT } from "./config";
+import { sendPendingLeadMessages } from "./lead-autosend";
 import { leadEmail, leadName, leadPhone, parseFieldData, phoneKey } from "./lead-fields";
 
 /**
@@ -50,6 +51,23 @@ async function graphGetAll(url: string): Promise<{ data: unknown[]; error: strin
     return { data: all, error: null };
   } catch (err) {
     return { data: all, error: err instanceof Error ? err.message : "falha na requisição" };
+  }
+}
+
+async function graphGetOne(
+  url: string,
+): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
+  try {
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const body = (await response.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: { message?: string } })
+      | null;
+    if (!response.ok || !body) {
+      return { data: null, error: body?.error?.message ?? `HTTP ${response.status}` };
+    }
+    return { data: body, error: null };
+  } catch (err) {
+    return { data: null, error: err instanceof Error ? err.message : "falha na requisição" };
   }
 }
 
@@ -103,6 +121,52 @@ function permissionHint(message: string): string {
 }
 
 type SyncResult = { accountId: string; label: string; inserted: number; error: string | null };
+
+/**
+ * Grava um lead vindo da Graph API. Idempotente pelo leadgen_id: devolve true
+ * só quando o lead é novo. Usado pelo cron e pelo webhook em tempo real.
+ */
+async function insertLead(
+  areaId: string,
+  accountId: string,
+  raw: unknown,
+  ad: AdWithLeads,
+): Promise<boolean> {
+  const lead = raw as Record<string, unknown>;
+  const id = typeof lead.id === "string" ? lead.id : null;
+  const created = typeof lead.created_time === "string" ? new Date(lead.created_time) : null;
+  if (!id || !created || Number.isNaN(created.getTime())) return false;
+
+  const db = await getDb();
+  const fields = parseFieldData(lead.field_data);
+  const inserted = (await db
+    .prepare(
+      `INSERT INTO meta_leads (id, area_id, account_id, ad_id, ad_name, adset_id, adset_name,
+         campaign_id, campaign_name, form_id, nome, email, telefone, field_data, lead_created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
+    )
+    .bind(
+      id,
+      areaId,
+      accountId,
+      typeof lead.ad_id === "string" ? lead.ad_id : ad.adId,
+      ad.adName,
+      ad.adsetId,
+      ad.adsetName,
+      ad.campaignId,
+      ad.campaignName,
+      typeof lead.form_id === "string" ? lead.form_id : null,
+      leadName(fields),
+      leadEmail(fields),
+      leadPhone(fields),
+      JSON.stringify(fields),
+      created.toISOString(),
+    )
+    .first()) as { id: string } | null;
+  return Boolean(inserted);
+}
 
 async function syncAccount(areaId: string, account: AdAccount): Promise<SyncResult> {
   const db = await getDb();
@@ -165,39 +229,7 @@ async function syncAccount(areaId: string, account: AdAccount): Promise<SyncResu
       }
 
       for (const raw of leads.data) {
-        const lead = raw as Record<string, unknown>;
-        const id = typeof lead.id === "string" ? lead.id : null;
-        const created = typeof lead.created_time === "string" ? new Date(lead.created_time) : null;
-        if (!id || !created || Number.isNaN(created.getTime())) continue;
-
-        const fields = parseFieldData(lead.field_data);
-        const inserted = (await db
-          .prepare(
-            `INSERT INTO meta_leads (id, area_id, account_id, ad_id, ad_name, adset_id, adset_name,
-               campaign_id, campaign_name, form_id, nome, email, telefone, field_data, lead_created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO NOTHING
-             RETURNING id`,
-          )
-          .bind(
-            id,
-            areaId,
-            account.id,
-            typeof lead.ad_id === "string" ? lead.ad_id : ad.adId,
-            ad.adName,
-            ad.adsetId,
-            ad.adsetName,
-            ad.campaignId,
-            ad.campaignName,
-            typeof lead.form_id === "string" ? lead.form_id : null,
-            leadName(fields),
-            leadEmail(fields),
-            leadPhone(fields),
-            JSON.stringify(fields),
-            created.toISOString(),
-          )
-          .first()) as { id: string } | null;
-        if (inserted) result.inserted++;
+        if (await insertLead(areaId, account.id, raw, ad)) result.inserted++;
       }
     }
   }
@@ -243,7 +275,75 @@ export async function syncMetaLeads(areaId: string): Promise<SyncResult[]> {
       });
     }
   }
+  // Rede de segurança do webhook: lead que chegou só pelo cron também recebe a
+  // mensagem automática (se estiver ligada). Nunca derruba a cópia.
+  try {
+    await sendPendingLeadMessages(areaId);
+  } catch (err) {
+    console.error("[meta-leads] falha na mensagem automática:", err);
+  }
   return results;
+}
+
+/**
+ * Webhook "leadgen": busca UM lead pelo id e grava. Tenta o token de cada conta
+ * da área até um deles enxergar o lead (o token precisa de leads_retrieval e de
+ * acesso à Página do formulário).
+ */
+export async function ingestLeadById(
+  areaId: string,
+  leadgenId: string,
+): Promise<{ inserted: boolean; error: string | null }> {
+  if (!/^\d{5,25}$/.test(leadgenId)) return { inserted: false, error: "leadgen_id inválido" };
+  const accounts = (await getAdAccounts(areaId)).filter((a) => a.ads_token);
+  if (accounts.length === 0) return { inserted: false, error: "nenhuma conta da Meta com token" };
+
+  let lastError = "nenhum token enxergou o lead";
+  for (const account of accounts) {
+    if (!(await rateLimit(`meta:${account.id}`, META_RATE_LIMIT.max, META_RATE_LIMIT.windowSeconds))) {
+      lastError = "limite interno de chamadas à Meta atingido — o cron de hora em hora pega o lead";
+      continue;
+    }
+    const token = account.ads_token!;
+    const leadUrl = `${META_GRAPH_BASE}/${leadgenId}?${new URLSearchParams({
+      fields: "id,created_time,ad_id,form_id,field_data",
+      access_token: token,
+    })}`;
+    const lead = await graphGetOne(leadUrl);
+    if (lead.error || !lead.data) {
+      lastError = permissionHint(lead.error ?? "lead não encontrado");
+      continue;
+    }
+
+    const adId = typeof lead.data.ad_id === "string" ? lead.data.ad_id : null;
+    const ad: AdWithLeads = {
+      adId: adId ?? "",
+      adName: null,
+      adsetId: null,
+      adsetName: null,
+      campaignId: null,
+      campaignName: null,
+    };
+    if (adId) {
+      const info = await graphGetOne(
+        `${META_GRAPH_BASE}/${adId}?${new URLSearchParams({
+          fields: "name,adset{id,name},campaign{id,name}",
+          access_token: token,
+        })}`,
+      );
+      const str = (v: unknown) => (typeof v === "string" ? v : null);
+      const adset = (info.data?.adset ?? null) as Record<string, unknown> | null;
+      const campaign = (info.data?.campaign ?? null) as Record<string, unknown> | null;
+      ad.adName = str(info.data?.name);
+      ad.adsetId = str(adset?.id);
+      ad.adsetName = str(adset?.name);
+      ad.campaignId = str(campaign?.id);
+      ad.campaignName = str(campaign?.name);
+    }
+
+    return { inserted: await insertLead(areaId, account.id, lead.data, ad), error: null };
+  }
+  return { inserted: false, error: lastError };
 }
 
 /** Usado pela tarefa agendada: todas as áreas. */

@@ -12,11 +12,19 @@ import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
 import { getCapiSettings, listCapiEvents } from "@/lib/capi";
+import {
+  getLatestLeadForPreview,
+  getLeadMessageSettings,
+  getLeadQuestionCatalog,
+  listLeadMessageLog,
+} from "@/lib/meta/lead-autosend";
+import { getLeadgenWebhook } from "@/lib/meta/leadgen-webhook";
 
 import { ApiPublicConnect } from "./api-public-connect";
 import { CapiConnect } from "./capi-connect";
 import { CheckoutConnect } from "./checkout-connect";
 import { Ga4Connect } from "./ga4-connect";
+import { LeadMessageConnect } from "./lead-message-connect";
 import { CopyBox } from "./integration-forms";
 import { MetaConnect, type AccountRow } from "./meta-connect";
 import { MetaWaConnect } from "./meta-wa-connect";
@@ -132,6 +140,13 @@ export default async function IntegracoesPage() {
       ])
     : [{ data: null }, null];
 
+  const [leadMsg, leadQuestions, leadPreview, leadLog, leadgenHook] = await Promise.all([
+    getLeadMessageSettings(activeArea.id),
+    getLeadQuestionCatalog(activeArea.id),
+    getLatestLeadForPreview(activeArea.id),
+    listLeadMessageLog(activeArea.id),
+    getLeadgenWebhook(activeArea.id),
+  ]);
   const [capi, capiLog] = await Promise.all([
     getCapiSettings(activeArea.id),
     listCapiEvents(activeArea.id),
@@ -344,6 +359,32 @@ export default async function IntegracoesPage() {
           baseUrl={(whatsappRow?.base_url as string) ?? null}
           instance={(whatsappRow?.instance as string) ?? null}
           targetNumber={(whatsappRow?.target_number as string) ?? null}
+        />
+      </Card>
+
+      {/* 6b — Mensagem automática para leads de formulário da Meta (opcional) */}
+      <Card>
+        <CardHeader>
+          <CardLabel>Mensagem automática para leads</CardLabel>
+          <span className="micro-label">Formulário da Meta · WhatsApp · frases por resposta</span>
+        </CardHeader>
+        <LeadMessageConnect
+          enabled={leadMsg.enabled}
+          enabledAt={leadMsg.enabledAt}
+          template={leadMsg.template}
+          fragments={leadMsg.fragments}
+          questions={leadQuestions}
+          preview={leadPreview}
+          log={leadLog}
+          webhook={{
+            appId: leadgenHook.appId,
+            hasSecret: leadgenHook.hasSecret,
+            lastEventAt: leadgenHook.lastEventAt,
+            lastError: leadgenHook.lastError,
+          }}
+          callbackBase={baseUrl}
+          publicToken={publicToken}
+          whatsappOn={whatsappOn}
         />
       </Card>
 

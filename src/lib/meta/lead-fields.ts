@@ -63,10 +63,34 @@ export function leadName(fields: LeadField[]): string | null {
 }
 
 /** Campos que já viram colunas próprias — o resto são as "respostas" do formulário. */
-const STANDARD = new Set(["full_name", "first_name", "last_name", "email", "phone_number"]);
+const STANDARD = new Set([
+  "full_name",
+  "first_name",
+  "last_name",
+  "email",
+  "phone_number",
+  "nome",
+  "nome_completo",
+  "telefone",
+]);
 
+/**
+ * Respostas às perguntas do formulário. Ficam de fora os campos de contato e os
+ * campos ocultos de rastreio (`utm_*`), que o formulário pode trazer junto.
+ */
 export function customAnswers(fields: LeadField[]): LeadField[] {
-  return fields.filter((f) => !STANDARD.has(f.name.toLowerCase()));
+  return fields.filter((f) => {
+    const name = f.name.toLowerCase();
+    return !STANDARD.has(name) && !name.startsWith("utm_");
+  });
+}
+
+/**
+ * A Meta devolve pergunta e resposta "sluggificadas" (`mais_de_r$_20_mil`).
+ * Só para exibir: troca `_` por espaço.
+ */
+export function prettyLeadText(value: string): string {
+  return value.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /** Últimos 8 dígitos do telefone — mesma regra para casar lead e compra. */
