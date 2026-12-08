@@ -241,11 +241,17 @@
     }
   }
 
-  function identify() {
+  function identify(contact) {
     var data = {
       userId: USER_ID,
       referrer: document.referrer || null,
     };
+    // Contato informado pela página (ex.: formulário) — vai para o visitante.
+    if (contact) {
+      if (contact.nome) data.nome = String(contact.nome).slice(0, 120);
+      if (contact.email) data.email = String(contact.email).slice(0, 320);
+      if (contact.telefone) data.telefone = String(contact.telefone).slice(0, 32);
+    }
     for (var i = 0; i < UTM_FIELDS.length; i++) {
       data[UTM_FIELDS[i]] = UTMS[UTM_FIELDS[i]] || null;
     }
@@ -381,6 +387,15 @@
     if (value) url.searchParams.set(key, value);
   }
 
+  /**
+   * Só preenche se o link ainda não tem o parâmetro. Outro script de rastreio
+   * na página (ex.: tag do GTM) pode já ter posto o `sck`/`src` dele — não
+   * sobrescrevemos, para os dois não disputarem o mesmo campo.
+   */
+  function setParamIfAbsent(url, key, value) {
+    if (value && !url.searchParams.get(key)) url.searchParams.set(key, value);
+  }
+
   function decorateLink(anchor) {
     var href = anchor.getAttribute("href");
     if (!href || href.charAt(0) === "#") return false;
@@ -397,14 +412,14 @@
 
     if (isHotmart(host)) {
       // Hotmart: user_id no `sck`, ad_id no `src`.
-      setParam(url, "sck", USER_ID);
-      setParam(url, "src", AD_ID);
+      setParamIfAbsent(url, "sck", USER_ID);
+      setParamIfAbsent(url, "src", AD_ID);
       isCheckout = true;
     } else if (isKiwify(host)) {
       // Kiwify: ad_id em utm_content. O parâmetro de rastreio do comprador é
       // enviado em `sck` e `s1` — a Fase 4 confirma qual deles a Kiwify
       // devolve no webhook (doc oficial) e então podemos enxugar.
-      setParam(url, "sck", USER_ID);
+      setParamIfAbsent(url, "sck", USER_ID);
       setParam(url, "s1", USER_ID);
       setParam(url, "utm_content", AD_ID);
       isCheckout = true;
@@ -468,8 +483,23 @@
   );
 
   // API mínima para eventos customizados da própria página.
+  /**
+   * Lead de formulário: grava nome/e-mail/telefone no visitante e SÓ DEPOIS
+   * manda o evento "lead" — assim a API de Conversões já sai com o contato.
+   * Uso: window.tracker.lead({ nome: "...", email: "...", telefone: "..." })
+   */
+  var leadSent = false;
+  function lead(contact) {
+    if (leadSent) return Promise.resolve();
+    leadSent = true;
+    return identify(contact || {}).then(function () {
+      return track("lead");
+    });
+  }
+
   window.tracker = {
     track: track,
+    lead: lead,
     getUserId: function () {
       return USER_ID;
     },

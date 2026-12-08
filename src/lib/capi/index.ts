@@ -247,6 +247,14 @@ export async function sendWebEvent(input: WebEventInput): Promise<void> {
     const config = await activeConfig(input.areaId);
     if (!config) return;
 
+    // Contato que a própria página informou (formulário → tracker.lead →
+    // /api/identify, que grava ANTES de este evento ser enviado). Vai em hash.
+    const db = await getDb();
+    const visitor = (await db
+      .prepare(`SELECT email, telefone, nome FROM visitors WHERE area_id = ? AND user_id = ?`)
+      .bind(input.areaId, input.userId)
+      .first()) as { email: string | null; telefone: string | null; nome: string | null } | null;
+
     const event: MetaEvent = {
       event_name: metaName,
       event_time: nowSeconds(),
@@ -255,6 +263,9 @@ export async function sendWebEvent(input: WebEventInput): Promise<void> {
       ...(input.pageUrl ? { event_source_url: input.pageUrl } : {}),
       user_data: buildUserData({
         externalId: input.userId,
+        email: visitor?.email ?? null,
+        phone: visitor?.telefone ?? null,
+        fullName: visitor?.nome ?? null,
         ip: input.ip,
         userAgent: input.userAgent,
         fbp: input.fbp,
@@ -426,6 +437,14 @@ export type CapiEventRow = {
   error: string | null;
   transaction_id: string | null;
   created_at: string;
+  /** Página do evento (event_source_url do payload). */
+  page_url: string | null;
+  /** Origem do visitante (last touch, tabela visitors). */
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  utm_content: string | null;
+  referrer: string | null;
 };
 
 export type CapiSummary = Record<string, { sent: number; failed: number; pending: number }>;
@@ -438,8 +457,13 @@ export async function listCapiEvents(areaId: string, limit = 25): Promise<{ summ
     const [recent, counts] = await Promise.all([
       db
         .prepare(
-          `SELECT id, event_name, event_id, status, attempts, error, transaction_id, created_at
-           FROM capi_events WHERE area_id = ? ORDER BY created_at DESC LIMIT ?`,
+          `SELECT c.id, c.event_name, c.event_id, c.status, c.attempts, c.error, c.transaction_id,
+                  c.created_at,
+                  CASE WHEN json_valid(c.payload) THEN json_extract(c.payload, '$.event_source_url') END AS page_url,
+                  v.utm_source, v.utm_medium, v.utm_campaign, v.utm_content, v.referrer
+           FROM capi_events c
+           LEFT JOIN visitors v ON v.area_id = c.area_id AND v.user_id = c.user_id
+           WHERE c.area_id = ? ORDER BY c.created_at DESC LIMIT ?`,
         )
         .bind(areaId, limit)
         .all(),

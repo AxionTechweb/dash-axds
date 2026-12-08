@@ -323,6 +323,14 @@ export default async function IntegracoesPage() {
             error: e.error,
             transactionId: e.transaction_id,
             createdAt: e.created_at,
+            pageUrl: e.page_url,
+            utm: {
+              source: e.utm_source,
+              medium: e.utm_medium,
+              campaign: e.utm_campaign,
+              content: e.utm_content,
+            },
+            referrer: e.referrer,
           }))}
         />
       </Card>

@@ -21,7 +21,34 @@ export type CapiEventView = {
   error: string | null;
   transactionId: string | null;
   createdAt: string;
+  pageUrl: string | null;
+  utm: { source: string | null; medium: string | null; campaign: string | null; content: string | null };
+  referrer: string | null;
 };
+
+/** "www.site.com/pagina" — sem protocolo nem query, para caber na tabela. */
+function shortPage(url: string | null): string {
+  if (!url) return "—";
+  try {
+    const u = new URL(url);
+    return `${u.host.replace(/^www\./, "")}${u.pathname === "/" ? "" : u.pathname}`;
+  } catch {
+    return url;
+  }
+}
+
+/** Origem do visitante: UTMs quando houver; senão o referrer; senão direto. */
+function origin(e: CapiEventView): { label: string; title: string } {
+  const parts = [e.utm.source, e.utm.medium, e.utm.campaign, e.utm.content].filter(Boolean) as string[];
+  if (parts.length) {
+    return {
+      label: parts.join(" / "),
+      title: `utm_source=${e.utm.source ?? "—"} · utm_medium=${e.utm.medium ?? "—"} · utm_campaign=${e.utm.campaign ?? "—"} · utm_content=${e.utm.content ?? "—"}`,
+    };
+  }
+  if (e.referrer) return { label: `ref: ${shortPage(e.referrer)}`, title: e.referrer };
+  return { label: "direto / sem UTM", title: "Sem UTM e sem referrer" };
+}
 
 export type CapiSummaryView = { event: string; sent: number; failed: number; pending: number }[];
 
@@ -276,6 +303,8 @@ export function CapiConnect({
                   <tr>
                     <th className="py-1.5 pr-3 font-medium">Quando</th>
                     <th className="py-1.5 pr-3 font-medium">Evento</th>
+                    <th className="py-1.5 pr-3 font-medium">Página</th>
+                    <th className="py-1.5 pr-3 font-medium">Origem (UTMs)</th>
                     <th className="py-1.5 pr-3 font-medium">Status</th>
                     <th className="py-1.5 font-medium">Detalhe</th>
                   </tr>
@@ -287,6 +316,12 @@ export function CapiConnect({
                         {TIME.format(new Date(e.createdAt))}
                       </td>
                       <td className="py-1.5 pr-3">{e.eventName}</td>
+                      <td className="max-w-[16rem] truncate py-1.5 pr-3" title={e.pageUrl ?? undefined}>
+                        {shortPage(e.pageUrl)}
+                      </td>
+                      <td className="max-w-[18rem] truncate py-1.5 pr-3 text-muted-foreground" title={origin(e).title}>
+                        {origin(e).label}
+                      </td>
                       <td className="py-1.5 pr-3">
                         {e.status === "sent" ? (
                           <span className="inline-flex items-center gap-1 text-primary">
