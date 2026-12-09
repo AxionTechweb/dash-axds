@@ -231,7 +231,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
               ) : null}
               {[
                 { title: "Site / checkout", steps: built.funnel, rates },
-                { title: "WhatsApp / formulário", steps: built.whatsapp, rates: waRates },
+                { title: "WhatsApp e formulário instantâneo", steps: built.whatsapp, rates: waRates },
               ]
                 .filter((f) => f.steps.length > 0)
                 .map((f) => (
@@ -250,7 +250,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
                                 {formatNumber(s.value)}
                                 {i > 0 ? (
                                   <span className="ml-2 text-muted-foreground">
-                                    {f.rates[i] === null ? "— (fontes diferentes)" : `${formatPercent(f.rates[i]!, 1)} da etapa anterior`}
+                                    {f.rates[i] === null ? "— (não comparável com a etapa anterior)" : `${formatPercent(f.rates[i]!, 1)} da etapa anterior`}
                                   </span>
                                 ) : null}
                               </span>

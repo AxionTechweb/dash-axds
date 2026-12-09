@@ -84,15 +84,21 @@ export function PerformanceTable({
 
   const money = (v: number) => formatCurrency(v, currency);
   const attMap = useMemo(() => new Map(attributed), [attributed]);
+  // Só o que teve atividade no período (anúncio parado, sem gasto nem venda,
+  // não entra — vinha sem nome, só com o ID).
+  const active = useMemo(
+    () => ads.filter((a) => a.spend > 0 || a.impressions > 0 || attMap.has(a.adId)),
+    [ads, attMap],
+  );
 
   const campaigns = useMemo(() => {
     const m = new Map<string, string>();
-    for (const a of ads) if (a.campaignId) m.set(a.campaignId, a.campaignName ?? a.campaignId);
+    for (const a of active) if (a.campaignId) m.set(a.campaignId, a.campaignName ?? a.campaignId);
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [ads]);
+  }, [active]);
 
   const rows = useMemo(() => {
-    const filtered = ads.filter(
+    const filtered = active.filter(
       (a) => (!campaign || a.campaignId === campaign) && (!adset || a.adsetId === adset),
     );
     // Com filtro, só a atribuição dos anúncios filtrados entra (sem a linha
@@ -111,7 +117,7 @@ export function PerformanceTable({
       if (typeof x === "string" || typeof y === "string") return String(x).localeCompare(String(y)) * sort.dir;
       return ((x as number) - (y as number)) * sort.dir;
     });
-  }, [ads, attMap, campaign, adset, level, sort]);
+  }, [active, attMap, campaign, adset, level, sort]);
 
   const drill = (r: PerfRow) => {
     if (r.key === UNKNOWN_AD) return;

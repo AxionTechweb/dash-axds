@@ -6,7 +6,10 @@ import { HELP, type Report } from "./report";
 /** CSV com ";" e vírgula decimal (abre direto no Excel em pt-BR). */
 function cell(v: string | number | null | undefined): string {
   if (v === null || v === undefined) return "—";
-  if (typeof v === "number") return Number.isFinite(v) ? v.toFixed(2).replace(".", ",") : "—";
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return "—";
+    return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ",");
+  }
   return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 const line = (...cells: (string | number | null | undefined)[]) => cells.map(cell).join(";");

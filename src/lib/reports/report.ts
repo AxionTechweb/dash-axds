@@ -49,6 +49,12 @@ export async function getReport(
     prevMedia: data.prevMedia,
     costs: data.costs,
   });
+  // Anúncio sem gasto, impressão nem venda no período fica fora das tabelas
+  // (a Meta devolve todos os anúncios da conta, até os parados há meses).
+  data.media.ads = data.media.ads.filter((a) => a.spend > 0 || a.impressions > 0 || built.attributed.has(a.adId));
+  data.prevMedia.ads = data.prevMedia.ads.filter(
+    (a) => a.spend > 0 || a.impressions > 0 || built.prevAttributed.has(a.adId),
+  );
   const campaigns = aggregatePerformance(data.media.ads, built.attributed, "campaign");
   const prevCampaigns = aggregatePerformance(data.prevMedia.ads, built.prevAttributed, "campaign");
   return { period, data, built, fees, campaigns, prevCampaigns };

@@ -197,8 +197,10 @@ export function buildReport(input: BuildInput) {
     whatsapp.push({ label: "Clique no link", value: m.linkClicks, source: "Meta Ads", group: "meta" });
   if (m.conversations !== null && m.conversations > 0)
     whatsapp.push({ label: "Conversa iniciada", value: m.conversations, source: "Meta Ads (messaging_conversation_started_7d)", group: "meta" });
+  // Lead de formulário é outro destino (não vem depois da conversa): grupo
+  // próprio, sem taxa contra a etapa anterior.
   if (m.formLeads !== null && m.formLeads > 0)
-    whatsapp.push({ label: "Lead (formulário)", value: m.formLeads, source: "Meta Ads (Lead Ads)", group: "meta" });
+    whatsapp.push({ label: "Lead (formulário instantâneo)", value: m.formLeads, source: "Meta Ads (Lead Ads)", group: "form" });
 
   return {
     attributed,
