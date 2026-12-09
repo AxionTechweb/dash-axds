@@ -317,6 +317,18 @@ a da conta PayT.
 - Metas `settings.cpa_goal` / `roas_goal` (NULL = sem meta, não classifica). Migration `0009_reports`.
 - Criativo agrupa só por `creative.id` da Meta. Cliques = `inline_link_clicks`.
 
+## Vendas — exportar/importar CSV (Compras e Leads)
+
+- `src/lib/csv.ts` (puro: `;`, vírgula decimal, BOM; lê `;` `,` ou tab) + `src/lib/sales-io.ts`.
+- Exportar: `/api/vendas/export?tab=compras|leads` com os MESMOS filtros da tela, sem o limite da
+  tabela (até 20 mil linhas); `&modelo=1` = modelo vazio. Área sempre a da sessão.
+- Importar: action `importSalesCsv` (≤ 2 MB / 5.000 linhas). **Só acrescenta** — transação/lead que já
+  existe é pulado, nunca sobrescrito. Compra importada: `match='none'`, `raw_webhook={"fonte":"importação CSV"}`,
+  sem CAPI/WhatsApp/push. Lead importado ganha trava `lead_auto_messages` = `skipped` (nunca recebe a
+  mensagem automática); sem ID, o id é `csv-<hash>` de área+contato+data (reimportar não duplica).
+- LGPD: o CSV exportado traz e-mail/telefone **em claro** (a tela mascara); exportar e importar ficam
+  em `audit_log` (`sales.csv_export` / `sales.csv_import`).
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.

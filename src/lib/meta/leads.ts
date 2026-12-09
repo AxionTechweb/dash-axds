@@ -404,7 +404,7 @@ export async function getMetaLeads(
   areaId: string,
   from: Date,
   to: Date,
-  opts: { q?: string; converted?: "yes" | "no" } = {},
+  opts: { q?: string; converted?: "yes" | "no"; limit?: number } = {},
 ): Promise<LeadRow[]> {
   const db = await getDb();
   const { results } = await db
@@ -414,9 +414,9 @@ export async function getMetaLeads(
        FROM meta_leads
        WHERE area_id = ? AND lead_created_at >= ? AND lead_created_at <= ?
        ORDER BY lead_created_at DESC
-       LIMIT 1000`,
+       LIMIT ?`,
     )
-    .bind(areaId, from.toISOString(), to.toISOString())
+    .bind(areaId, from.toISOString(), to.toISOString(), opts.limit ?? 1000)
     .all();
 
   type Raw = Omit<LeadRow, "field_data" | "purchase"> & { field_data: string | null };

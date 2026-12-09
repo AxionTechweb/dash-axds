@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { getVturbByAd } from "@/lib/vturb/metrics";
 
+import { CsvTools } from "./csv-tools";
 import { LeadsTable, SyncLeadsButton } from "./leads-table";
 import { SalesTable, type SaleRow } from "./sales-table";
 import { VisitorJourneyTable } from "./visitor-journey-table";
@@ -30,6 +31,17 @@ type SearchParams = {
   flag?: string;
   comprou?: string;
 };
+
+/** Filtros atuais da tela como query string (o CSV exportado sai com o mesmo recorte). */
+function exportQuery(params: SearchParams, tab: "compras" | "leads") {
+  const keys = tab === "leads" ? ["period", "from", "to", "q", "comprou"] : ["period", "from", "to", "q", "status", "plataforma"];
+  const search = new URLSearchParams({ tab });
+  for (const k of keys) {
+    const v = params[k as keyof SearchParams];
+    if (v) search.set(k, String(v));
+  }
+  return search.toString();
+}
 
 function href(params: SearchParams, patch: Record<string, string>) {
   const search = new URLSearchParams();
@@ -231,6 +243,7 @@ async function ComprasTab({
           Filtrar
         </button>
       </form>
+      <CsvTools tab="compras" query={exportQuery(params, "compras")} />
 
       <Card>
         <SalesTable rows={rows} journeys={journeys} vturbWatchByAd={vturbWatchByAd} />
@@ -347,6 +360,7 @@ async function LeadsTab({
         </button>
         <SyncLeadsButton />
       </form>
+      <CsvTools tab="leads" query={exportQuery(params, "leads")} />
 
       {status.length === 0 ? (
         <p className="text-sm text-muted-foreground">
