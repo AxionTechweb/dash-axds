@@ -331,7 +331,8 @@ async function applyEvent(event: string, subscriptionId: string, body: any): Pro
         )
         .bind(nowIso(), body?.payment?.dueDate ?? null, nowIso(), sub.id)
         .run();
-      if (!sub.area_id) await activate(sub);
+      // Sem usuário = ativação que parou no meio: o reenvio do Asaas termina.
+      if (!sub.area_id || !sub.user_id) await activate(sub);
       return "ativa";
     }
     case "PAYMENT_OVERDUE":
@@ -359,27 +360,31 @@ async function applyEvent(event: string, subscriptionId: string, body: any): Pro
 /**
  * 1º pagamento: cria a área do cliente, o usuário (papel cliente) e manda o
  * convite por e-mail. Idempotente: se outra chamada já criou a área, desfaz a
- * duplicada.
+ * duplicada; se a área já existe mas o usuário não, continua dali.
  */
 async function activate(sub: SubRow): Promise<void> {
   const db = await getDb();
   const admin = createAdminClient();
 
-  const nomeArea = (sub.empresa || sub.nome).slice(0, 60);
-  const area = (await db
-    .prepare("INSERT INTO areas (nome) VALUES (?) RETURNING id")
-    .bind(nomeArea)
-    .first()) as { id: string };
+  let areaId = sub.area_id;
+  if (!areaId) {
+    const nomeArea = (sub.empresa || sub.nome).slice(0, 60);
+    const area = (await db
+      .prepare("INSERT INTO areas (nome) VALUES (?) RETURNING id")
+      .bind(nomeArea)
+      .first()) as { id: string };
 
-  const claimed = await db
-    .prepare("UPDATE billing_subscriptions SET area_id = ?, updated_at = ? WHERE id = ? AND area_id IS NULL RETURNING id")
-    .bind(area.id, nowIso(), sub.id)
-    .first();
-  if (!claimed) {
-    await db.prepare("DELETE FROM areas WHERE id = ?").bind(area.id).run();
-    return;
+    const claimed = await db
+      .prepare("UPDATE billing_subscriptions SET area_id = ?, updated_at = ? WHERE id = ? AND area_id IS NULL RETURNING id")
+      .bind(area.id, nowIso(), sub.id)
+      .first();
+    if (!claimed) {
+      await db.prepare("DELETE FROM areas WHERE id = ?").bind(area.id).run();
+      return;
+    }
+    areaId = area.id;
   }
-  await db.prepare("INSERT INTO settings (area_id) VALUES (?) ON CONFLICT DO NOTHING").bind(area.id).run();
+  await db.prepare("INSERT INTO settings (area_id) VALUES (?) ON CONFLICT DO NOTHING").bind(areaId).run();
 
   // Convite: cria o usuário (ou acha o existente) e manda o link por e-mail.
   const { data } = await admin.auth.admin.inviteUserByEmail(sub.email);
@@ -399,13 +404,13 @@ async function activate(sub: SubRow): Promise<void> {
       .run();
     await db
       .prepare("INSERT INTO area_members (user_id, area_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
-      .bind(userId, area.id)
+      .bind(userId, areaId)
       .run();
     await db.prepare("UPDATE billing_subscriptions SET user_id = ? WHERE id = ?").bind(userId, sub.id).run();
   }
 
   await admin.from("audit_log").insert({
-    area_id: area.id,
+    area_id: areaId,
     actor_email: null,
     action: "billing.activate",
     target_type: "subscription",
