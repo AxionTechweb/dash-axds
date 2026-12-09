@@ -303,6 +303,20 @@ a da conta PayT.
   segurança, o cron de hora em hora. O app da Meta precisa estar **Live**; o token precisa de
   `leads_retrieval`, `pages_show_list` e `pages_manage_metadata`.
 
+## Relatórios (/relatorios) — Gestor de Tráfego e Dono da Operação
+
+- Cálculo puro em `src/lib/reports/calc.ts` (fórmulas, finanças, canais, agregação, atenção,
+  ranking) e `build.ts`; carga em `data.ts` (vendas via D1, Meta via `getAreaInsights` +
+  `getMetaEntities("ad")`); CSV em `csv.ts` + `/api/relatorios/export` (área sempre a da sessão).
+- Indicadores dos TOTAIS do período; `null` = indisponível ("—"), nunca zero. Um pedido conta uma
+  vez (transaction_id). Período fechado em dias de Brasília (`resolveReportPeriod`) — o resto do
+  painel usa `resolvePeriod`, que fecha o dia em UTC.
+- Receita líquida = bruta − imposto − taxas de checkout (real `taxa_plataforma` ou estimativa do
+  gateway). Lucro = líquida − mídia − `operation_costs` (por mês, rateado pelos dias). Mês sem linha
+  em `operation_costs` = sem informação → "Saldo após mídia"; linha com 0 = cadastrado como zero.
+- Metas `settings.cpa_goal` / `roas_goal` (NULL = sem meta, não classifica). Migration `0009_reports`.
+- Criativo agrupa só por `creative.id` da Meta. Cliques = `inline_link_clicks`.
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.

@@ -61,6 +61,18 @@ export type MetaEntity = {
   adIds: string[];
   /** Miniatura do criativo — só vem preenchida em level="ad" (ver fetchEntities). */
   thumbnailUrl: string | null;
+  /**
+   * Opcionais (lidos pelos Relatórios): ausentes = dado indisponível (ex.:
+   * área de demonstração), nunca zero.
+   *   linkClicks    → `inline_link_clicks` (cliques no link, não "todos os cliques")
+   *   conversations → conversas por mensagem iniciadas (funil de WhatsApp)
+   *   creativeId    → id do criativo (agrupa a mesma peça em vários anúncios)
+   *   adsetName     → nome do conjunto (vem do insight em nível de anúncio)
+   */
+  linkClicks?: number;
+  conversations?: number;
+  creativeId?: string | null;
+  adsetName?: string | null;
 };
 
 export type CampaignsResult = {
@@ -143,7 +155,7 @@ async function fetchAdInsights(
   const params = new URLSearchParams({
     level: "ad",
     fields:
-      "ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend,impressions,clicks,actions,action_values",
+      "ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,actions,action_values",
     time_range: JSON.stringify({ since: toYmd(from), until: toYmd(to) }),
     limit: "500",
     access_token: account.ads_token!,
@@ -167,7 +179,7 @@ async function fetchEntities(
   // período (ex.: recém-criado) ficava sem campanha-mãe e sumia do drill-down.
   const fields =
     level === "ad"
-      ? "id,name,status,effective_status,campaign_id,adset_id,creative{thumbnail_url}"
+      ? "id,name,status,effective_status,campaign_id,adset_id,creative{id,thumbnail_url}"
       : level === "adset"
         ? "id,name,status,effective_status,campaign_id,daily_budget,lifetime_budget"
         : "id,name,status,effective_status,daily_budget,lifetime_budget";
@@ -268,9 +280,12 @@ export async function getMetaEntities(
           campaignName: null,
           campaignId: null,
           adsetId: null,
+          adsetName: null,
           spend: 0,
           impressions: 0,
           clicks: 0,
+          linkClicks: 0,
+          conversations: 0,
           metaPurchases: 0,
           metaRevenue: 0,
           metaInitiateCheckout: 0,
@@ -282,6 +297,10 @@ export async function getMetaEntities(
         entry.spend += Number(row.spend) || 0;
         entry.impressions += Number(row.impressions) || 0;
         entry.clicks += Number(row.clicks) || 0;
+        entry.linkClicks = (entry.linkClicks ?? 0) + (Number(row.inline_link_clicks) || 0);
+        entry.conversations =
+          (entry.conversations ?? 0) +
+          sumActions(row.actions, "onsite_conversion.messaging_conversation_started_7d");
         entry.metaPurchases += sumActions(row.actions, "purchase");
         entry.metaRevenue += sumActions(row.action_values, "purchase");
         entry.metaInitiateCheckout += sumActions(
@@ -301,6 +320,9 @@ export async function getMetaEntities(
         }
         if (!entry.adsetId && typeof row.adset_id === "string") {
           entry.adsetId = row.adset_id;
+        }
+        if (!entry.adsetName && typeof row.adset_name === "string") {
+          entry.adsetName = row.adset_name;
         }
 
         const adId = row.ad_id;
@@ -324,9 +346,12 @@ export async function getMetaEntities(
           campaignName: null,
           campaignId: level === "campaign" ? id : parentCampaign,
           adsetId: level === "adset" ? id : parentAdset,
+          adsetName: null,
           spend: 0,
           impressions: 0,
           clicks: 0,
+          linkClicks: 0,
+          conversations: 0,
           metaPurchases: 0,
           metaRevenue: 0,
           metaInitiateCheckout: 0,
@@ -337,7 +362,10 @@ export async function getMetaEntities(
 
         const daily = centsToAmount(entity.daily_budget);
         const lifetime = centsToAmount(entity.lifetime_budget);
-        const creative = entity.creative as { thumbnail_url?: string } | null | undefined;
+        const creative = entity.creative as
+          | { id?: string; thumbnail_url?: string }
+          | null
+          | undefined;
         const thumbnailUrl =
           typeof creative?.thumbnail_url === "string" ? creative.thumbnail_url : null;
 
@@ -356,6 +384,7 @@ export async function getMetaEntities(
           accountLabel: account.label,
           accountCurrency: account.currency,
           thumbnailUrl,
+          creativeId: typeof creative?.id === "string" ? creative.id : null,
           ...metrics,
           adIds: level === "ad" ? [id] : metrics.adIds,
         });

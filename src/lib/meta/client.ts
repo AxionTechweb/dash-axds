@@ -32,6 +32,10 @@ export type MetaInsights = {
    */
   initiateCheckout: number;
   landingPageView: number;
+  /** Opcionais (Relatórios): ausente = indisponível (ex.: área demo). */
+  linkClicks?: number;
+  conversations?: number;
+  formLeads?: number;
 };
 
 export const EMPTY_INSIGHTS: MetaInsights = {
@@ -285,7 +289,13 @@ export async function getAreaInsights(
     };
   }
 
-  const totals: MetaInsights = { ...EMPTY_INSIGHTS };
+  // Contas reais: os opcionais começam em 0 (zero medido ≠ indisponível).
+  const totals: MetaInsights = {
+    ...EMPTY_INSIGHTS,
+    linkClicks: 0,
+    conversations: 0,
+    formLeads: 0,
+  };
   const dailySpend: Record<string, number> = {};
   const errors: string[] = [];
 
@@ -326,7 +336,7 @@ export async function getAreaInsights(
       }
 
       const params = new URLSearchParams({
-        fields: "spend,impressions,clicks,actions,action_values",
+        fields: "spend,impressions,clicks,inline_link_clicks,actions,action_values",
         time_range: JSON.stringify({ since: toYmd(from), until: toYmd(to) }),
         // Uma linha por dia: a mesma chamada serve para o total e para o gráfico.
         time_increment: "1",
@@ -386,6 +396,11 @@ export async function getAreaInsights(
       totals.metaRevenue += rawRevenue * fx;
       totals.initiateCheckout += sumActions(r.actions, "initiate_checkout");
       totals.landingPageView += sumActions(r.actions, "landing_page_view");
+      totals.linkClicks = (totals.linkClicks ?? 0) + (Number(r.inline_link_clicks) || 0);
+      totals.conversations =
+        (totals.conversations ?? 0) +
+        sumActions(r.actions, "onsite_conversion.messaging_conversation_started_7d");
+      totals.formLeads = (totals.formLeads ?? 0) + sumFormLeads(r.actions);
 
       // Com time_increment=1 cada linha traz date_start (YYYY-MM-DD).
       const day = typeof r.date_start === "string" ? r.date_start : null;

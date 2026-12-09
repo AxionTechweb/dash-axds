@@ -1,4 +1,5 @@
 import {
+  FileBarChart,
   Images,
   LayoutDashboard,
   LineChart,
@@ -41,6 +42,7 @@ export const NAV_SECTIONS: { id: NavSection; label: string }[] = [
 /** Navegação principal da sidebar. */
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, section: "analise" },
+  { href: "/relatorios", label: "Relatórios", icon: FileBarChart, section: "analise" },
   { href: "/campanhas", label: "Campanhas", icon: Megaphone, section: "analise" },
   { href: "/criativos", label: "Criativos", icon: Images, section: "analise" },
   { href: "/vendas", label: "Vendas", icon: ShoppingCart, section: "analise" },
