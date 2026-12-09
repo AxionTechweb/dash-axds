@@ -57,6 +57,11 @@ export type PlatformPaths = {
   status: string[];
   event?: string[];
   value: string[];
+  /**
+   * Taxa que a plataforma cobrou na venda (mesma unidade do `value`: segue o
+   * `amountInCents`). Vira o KPI "Taxa Checkout" do Dashboard.
+   */
+  fee?: string[];
   currency?: string[];
   email: string[];
   phone?: string[];
@@ -1277,6 +1282,13 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
       status: ["data.purchase.status"],
       event: ["event"],
       value: ["data.purchase.price.value", "data.purchase.full_price.value"],
+      // "Taxa_Plataforma" é o nome do campo no relatório de vendas da PagTrust;
+      // no formato Hotmart a taxa é a comissão do MARKETPLACE.
+      fee: [
+        "Taxa_Plataforma",
+        "data.purchase.fee.value",
+        "data.commissions[source=MARKETPLACE].value",
+      ],
       currency: ["data.purchase.price.currency_value"],
       email: ["data.buyer.email"],
       phone: ["data.buyer.checkout_phone", "data.buyer.phone"],

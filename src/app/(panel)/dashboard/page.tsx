@@ -96,8 +96,12 @@ export default async function DashboardPage({
   // PayT). Conta em dólar não paga o imposto que a Meta retinha sobre contas
   // brasileiras — sem esse desconto aqui.
   const tax = revenue * (Number(taxRate) / 100);
-  const gatewayFees =
-    revenue * (Number(gatewayFeePct) / 100) + Number(gatewayFeeFixed) * sales;
+  // Vendas em que a plataforma informou a taxa usam o valor REAL; as demais,
+  // a estimativa configurada (% + fixa por venda).
+  const estimatedFees =
+    (revenue - safeMetrics.platformFeeRevenue) * (Number(gatewayFeePct) / 100) +
+    Number(gatewayFeeFixed) * (sales - safeMetrics.platformFeeSales);
+  const gatewayFees = safeMetrics.platformFees + estimatedFees;
   const profit = revenue - adSpend - tax - gatewayFees;
 
   const roas = adSpend > 0 ? revenue / adSpend : 0;
@@ -284,6 +288,16 @@ export default async function DashboardPage({
             accent="emerald"
             sensitive={false}
             sub="Vendas únicas / Page View"
+          />
+          <KpiCard
+            label="Taxa Checkout"
+            value={formatCurrency(safeMetrics.platformFees, currency)}
+            accent="destructive"
+            sub={
+              safeMetrics.platformFeeSales === sales
+                ? `Cobrada pela plataforma em ${formatNumber(sales)} venda${sales === 1 ? "" : "s"}`
+                : `Informada em ${formatNumber(safeMetrics.platformFeeSales)} de ${formatNumber(sales)} vendas`
+            }
           />
           <KpiCard
             label="Reembolsos"

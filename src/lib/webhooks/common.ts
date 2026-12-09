@@ -105,6 +105,8 @@ export type PurchaseInput = {
   telefone: string | null;
   produto: string | null;
   valor: number | null;
+  /** Taxa cobrada pela plataforma na venda, quando o webhook informa. */
+  taxaPlataforma?: number | null;
   moeda: string | null;
   /** Já normalizado ("Cartão"/"PIX"/"Boleto"...) antes de chegar aqui. */
   paymentMethod: string | null;
@@ -141,6 +143,7 @@ const PurchaseInputSchema = z.object({
   produto: z.string().max(255).nullable(),
   // Valores absurdos/NaN não entram (protege as métricas do painel).
   valor: z.number().finite().min(0).max(10_000_000).nullable(),
+  taxaPlataforma: z.number().finite().min(0).max(10_000_000).nullable().optional(),
   moeda: z.string().max(8).nullable(),
   paymentMethod: z.string().max(40).nullable(),
   adId: z.string().regex(/^\d{5,25}$/).nullable(),
@@ -310,6 +313,11 @@ export async function savePurchase(input: PurchaseInput): Promise<void> {
       telefone: clean.telefone,
       produto: clean.produto,
       valor: clean.valor,
+      // Só grava quando veio: um webhook de status sem a taxa não apaga a que
+      // já estava gravada.
+      ...(clean.taxaPlataforma != null
+        ? { taxa_plataforma: clean.taxaPlataforma }
+        : {}),
       moeda: clean.moeda,
       payment_method: clip(clean.paymentMethod, 40),
       status: clean.status,

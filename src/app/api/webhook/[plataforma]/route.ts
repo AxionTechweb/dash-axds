@@ -407,6 +407,10 @@ export async function POST(
   const telefone = pick(paths.phone);
   const produto = pick(paths.product);
   const valor = normalizeAmount(platform, firstNumber(source, paths.value));
+  const taxaPlataforma = normalizeAmount(
+    platform,
+    firstNumber(source, paths.fee ?? []),
+  );
   const moeda = pick(paths.currency);
 
   // Status anterior desta transação: a notificação push só sai quando o
@@ -431,6 +435,7 @@ export async function POST(
       telefone,
       produto,
       valor,
+      taxaPlataforma,
       moeda,
       paymentMethod: normalizePaymentMethod(pick(paths.paymentMethod)),
       adId,

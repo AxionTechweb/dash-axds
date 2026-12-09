@@ -48,6 +48,12 @@ export type PurchaseMetrics = {
   sales: number;
   /** Clientes distintos (por e-mail) entre as vendas aprovadas. */
   uniqueSales: number;
+  /** Soma das taxas que a plataforma informou nas vendas aprovadas. */
+  platformFees: number;
+  /** Vendas aprovadas que vieram com a taxa informada. */
+  platformFeeSales: number;
+  /** Faturamento dessas mesmas vendas (para estimar a taxa das demais). */
+  platformFeeRevenue: number;
   refundedCount: number;
   refundedValue: number;
   chargebackCount: number;
@@ -80,6 +86,9 @@ export const EMPTY_METRICS: PurchaseMetrics = {
   revenue: 0,
   sales: 0,
   uniqueSales: 0,
+  platformFees: 0,
+  platformFeeSales: 0,
+  platformFeeRevenue: 0,
   refundedCount: 0,
   refundedValue: 0,
   chargebackCount: 0,
@@ -131,6 +140,7 @@ type PurchaseRow = {
   payment_method: string | null;
   geo_country: string | null;
   geo_region: string | null;
+  taxa_plataforma: number | null;
 };
 
 export async function getPurchaseMetrics(
@@ -146,7 +156,7 @@ export async function getPurchaseMetrics(
     const { data, error } = await supabase
       .from("purchases")
       .select(
-        "id, created_at, valor, status, produto, email, ad_id, payment_method, geo_country, geo_region",
+        "id, created_at, valor, status, produto, email, ad_id, payment_method, geo_country, geo_region, taxa_plataforma",
       )
       .eq("area_id", areaId)
       .gte("created_at", from.toISOString())
@@ -194,6 +204,11 @@ export async function getPurchaseMetrics(
       case "approved": {
         metrics.revenue += value;
         metrics.sales += 1;
+        if (row.taxa_plataforma != null) {
+          metrics.platformFees += Number(row.taxa_plataforma) || 0;
+          metrics.platformFeeSales += 1;
+          metrics.platformFeeRevenue += value;
+        }
         uniqueCustomers.add(
           row.email?.trim().toLowerCase() || `__no_email_${row.id}`,
         );

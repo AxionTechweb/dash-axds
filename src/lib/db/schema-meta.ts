@@ -166,6 +166,7 @@ export const SCHEMA: Record<string, TableMeta> = {
       "telefone",
       "produto",
       "valor",
+      "taxa_plataforma",
       "moeda",
       "status",
       "plataforma",

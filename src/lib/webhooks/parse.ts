@@ -5,13 +5,25 @@ import { timingSafeEqual } from "node:crypto";
  * poderem ser testados isoladamente.
  */
 
-/** Leitura segura de caminho aninhado ("data.purchase.transaction"). */
+/**
+ * Leitura segura de caminho aninhado ("data.purchase.transaction").
+ * Aceita filtro em array: `data.commissions[source=MARKETPLACE].value` pega o
+ * primeiro item de `data.commissions` cujo `source` é "MARKETPLACE".
+ */
 export function get(obj: unknown, path: string): unknown {
-  return path.split(".").reduce<unknown>((acc, key) => {
-    if (acc && typeof acc === "object") {
-      return (acc as Record<string, unknown>)[key];
-    }
-    return undefined;
+  return path.split(".").reduce<unknown>((acc, segment) => {
+    if (!acc || typeof acc !== "object") return undefined;
+    const filter = /^([^[\]]+)\[([^=\]]+)=([^\]]*)\]$/.exec(segment);
+    if (!filter) return (acc as Record<string, unknown>)[segment];
+    const [, key, field, expected] = filter;
+    const list = (acc as Record<string, unknown>)[key];
+    if (!Array.isArray(list)) return undefined;
+    return list.find(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        String((item as Record<string, unknown>)[field]) === expected,
+    );
   }, obj);
 }
 
