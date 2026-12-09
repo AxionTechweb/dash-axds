@@ -157,6 +157,14 @@ centavos; resto = reais), `adIdSegment` (desmonte de campo composto tipo
 Informado"`), `metaArray` (a Greenn manda o rastreio num array `saleMetas`). O parser de
 moeda (`parseMoney`) lê `"R$ 169,80"` da Kirvano.
 
+**Asaas** (`confirmed: false`, montado pela doc oficial): o webhook de cobrança traz só
+`payment.customer`, então a integração guarda também a **chave de API** (cifrada, coluna
+`checkout_integrations.api_key`) e a rota busca nome/e-mail/telefone/estado em
+`GET /v3/customers/{id}` (`src/lib/checkout/asaas-customer.ts`, só leitura). Atribuição só
+quando quem cria a cobrança preenche `externalReference` com o ad_id ou com uma query string
+(`utm_content=<ad_id>&sck=<visitante>`), desmontada em `_ref.*` (`refQuery`). Link de pagamento
+do painel do Asaas não leva rastreio. Taxa = `value − netValue` (`paths.netValue`).
+
 Segredos de webhook ficam em `checkout_integrations` (PK `area_id`+`plataforma`,
 `secret` cifrado). Antes eram duas colunas em `settings` (`hotmart_hottok`,
 `kiwify_webhook_token`), que não escalavam — a migration `..140000_checkout_platforms.sql`

@@ -62,6 +62,11 @@ export type PlatformPaths = {
    * `amountInCents`). Vira o KPI "Taxa Checkout" do Dashboard.
    */
   fee?: string[];
+  /**
+   * Valor LÍQUIDO da venda. Sem `fee`, a taxa vira `value − netValue`
+   * (ex.: o Asaas manda value e netValue, não a taxa).
+   */
+  netValue?: string[];
   currency?: string[];
   email: string[];
   phone?: string[];
@@ -124,6 +129,20 @@ export type CheckoutPlatform = {
    * `_meta.<chave>` — então os caminhos podem referenciar `_meta.utm_content`.
    */
   metaArray?: { path: string; keyField: string; valueField: string };
+  /**
+   * Campo de texto livre que carrega o rastreio como query string
+   * (`utm_source=fb&utm_content=<ad_id>&sck=<visitante>`) ou só o ad_id.
+   * A rota o desmonta em `_ref.<chave>` (ad_id puro vira `_ref.ad_id`).
+   */
+  refQuery?: string;
+  /**
+   * Busca o cliente na API da plataforma quando o webhook só traz o id dele
+   * (Asaas). Exige a chave de API salva na integração; o resultado entra no
+   * payload como `_customer`.
+   */
+  enrichCustomer?: "asaas";
+  /** Campo extra de chave de API na tela de Integrações (opcional). */
+  apiKey?: { label: string; hint: string };
   /** Passo a passo de conexão, mostrado quando a plataforma é selecionada. */
   steps: string[];
   /** Observações honestas sobre o que ainda não foi verificado. */
@@ -1497,6 +1516,94 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
       utmContent: ["tracking.utm_content"],
     },
     statusMap: { ...COMMON_STATUS },
+  },
+
+  /* --------------------------------------------------------------- ASAAS */
+  {
+    id: "asaas",
+    label: "Asaas",
+    confirmed: false,
+    // Doc oficial (docs.asaas.com/docs/payment-events): payment.value em reais.
+    amountInCents: false,
+    trackingParam: "externalReference",
+    // Doc oficial: o authToken do webhook vem no header `asaas-access-token`.
+    auth: { mode: "header-token", headers: ["asaas-access-token"] },
+    secretLabel: "Token de autenticação do webhook",
+    secretHint: "O mesmo token (32+ caracteres) cadastrado no webhook do Asaas",
+    apiKey: {
+      label: "Chave de API do Asaas",
+      hint: "$aact_prod_… (Asaas → Integrações → Chaves de API)",
+    },
+    enrichCustomer: "asaas",
+    refQuery: "payment.externalReference",
+    steps: [
+      "No Asaas, abra Integrações → Webhooks → Adicionar webhook.",
+      "Cole a URL mostrada acima, versão da API v3, envio Sequencial, e marque os eventos de COBRANÇA (PAYMENT_*).",
+      "Crie um token de autenticação (32 a 255 caracteres, sem espaços) — cole o MESMO token no Asaas e no campo abaixo.",
+      "Cole também a chave de API: o webhook do Asaas traz só o id do cliente, e o painel busca nome, e-mail, telefone e estado com ela (só leitura de /customers).",
+      "Para atribuir ao anúncio, quem cria a cobrança/checkout pela API preenche o externalReference com o ad_id (só os dígitos) ou com utm_source=…&utm_campaign=…&utm_content=<ad_id>&sck=<id do visitante>.",
+    ],
+    caveats: [
+      "Estrutura e autenticação vêm da documentação oficial do Asaas; ainda não houve um webhook real nesta instalação.",
+      "Link de pagamento criado no painel do Asaas não leva UTM nem ad_id até o webhook — só cobrança/checkout criado pela API, com o externalReference preenchido.",
+      "Taxa Checkout = value − netValue (o Asaas não manda a taxa separada).",
+      "Assinatura gera uma cobrança por mês: cada uma entra como uma venda.",
+    ],
+    paths: {
+      transaction: ["payment.id"],
+      // O EVENTO decide primeiro (ex.: PAYMENT_DELETED chega com status PENDING);
+      // evento sem mapeamento cai no status da cobrança.
+      status: ["event"],
+      event: ["payment.status"],
+      value: ["payment.value"],
+      netValue: ["payment.netValue"],
+      email: ["_customer.email"],
+      phone: ["_customer.mobilePhone", "_customer.phone"],
+      product: ["payment.description"],
+      paymentMethod: ["payment.billingType"],
+      adId: ["_ref.ad_id", "_ref.utm_content", "_ref.xcod"],
+      userId: ["_ref.sck", "_ref.uid", "_ref.user_id"],
+      utmSource: ["_ref.utm_source"],
+      utmMedium: ["_ref.utm_medium"],
+      utmCampaign: ["_ref.utm_campaign"],
+      utmTerm: ["_ref.utm_term"],
+      utmContent: ["_ref.utm_content"],
+      geoRegion: ["_customer.state"],
+      geoCity: ["_customer.cityName"],
+    },
+    // Sem COMMON_STATUS de propósito: o casamento por substring do mapStatus
+    // leria "PAYMENT_RECEIVED_IN_CASH_UNDONE" como aprovado. Chaves exatas
+    // primeiro (eventos), depois os status da cobrança.
+    statusMap: {
+      PAYMENT_PARTIALLY_REFUNDED: "approved",
+      PAYMENT_RECEIVED_IN_CASH_UNDONE: "pending",
+      PAYMENT_DELETED: "canceled",
+      PAYMENT_CREDIT_CARD_CAPTURE_REFUSED: "canceled",
+      PAYMENT_REPROVED_BY_RISK_ANALYSIS: "canceled",
+      PAYMENT_DUNNING_REQUESTED: "canceled",
+      PAYMENT_OVERDUE: "canceled",
+      PAYMENT_CONFIRMED: "approved",
+      PAYMENT_RECEIVED: "approved",
+      PAYMENT_DUNNING_RECEIVED: "approved",
+      PAYMENT_REFUNDED: "refunded",
+      PAYMENT_CHARGEBACK_REQUESTED: "chargeback",
+      PAYMENT_CHARGEBACK_DISPUTE: "chargeback",
+      PAYMENT_AWAITING_CHARGEBACK_REVERSAL: "chargeback",
+      CONFIRMED: "approved",
+      RECEIVED: "approved",
+      RECEIVED_IN_CASH: "approved",
+      DUNNING_RECEIVED: "approved",
+      PENDING: "waiting_payment",
+      AWAITING_RISK_ANALYSIS: "pending",
+      OVERDUE: "canceled",
+      DUNNING_REQUESTED: "canceled",
+      REFUNDED: "refunded",
+      REFUND_REQUESTED: "refunded",
+      REFUND_IN_PROGRESS: "refunded",
+      CHARGEBACK_REQUESTED: "chargeback",
+      CHARGEBACK_DISPUTE: "chargeback",
+      AWAITING_CHARGEBACK_REVERSAL: "chargeback",
+    },
   },
 ];
 

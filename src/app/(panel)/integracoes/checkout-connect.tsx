@@ -193,9 +193,26 @@ export function CheckoutConnect({
                 Salvar
               </Button>
             </div>
+            {platform.apiKey ? (
+              <div className="space-y-2 pt-2">
+                <Label htmlFor={`apikey-${platform.id}`}>
+                  {platform.apiKey.label}
+                </Label>
+                <Input
+                  id={`apikey-${platform.id}`}
+                  name="api_key"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={platform.apiKey.hint}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Em branco mantém a chave já salva.
+                </p>
+              </div>
+            ) : null}
             <p className="text-xs text-muted-foreground">
-              Cifrado antes de ir para o banco. Deixe em branco e salve para
-              desconectar.
+              Cifrado antes de ir para o banco. Deixe o primeiro campo em branco
+              e salve para desconectar.
             </p>
             {state.error ? (
               <p role="alert" className="text-xs text-destructive">

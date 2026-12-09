@@ -28,6 +28,8 @@ export type WebhookAreaSecret = {
   areaId: string;
   /** Segredo já decifrado; null quando ainda não foi configurado no painel. */
   secret: string | null;
+  /** Chave de API da plataforma (decifrada), quando a integração usa uma. */
+  apiKey?: string | null;
 };
 
 /**
@@ -56,7 +58,7 @@ export async function resolveWebhookArea(
 
     const { data: integration } = await admin
       .from("checkout_integrations")
-      .select("secret, enabled")
+      .select("secret, enabled, api_key")
       .eq("area_id", area.id)
       .eq("plataforma", plataforma)
       .maybeSingle();
@@ -69,6 +71,9 @@ export async function resolveWebhookArea(
     return {
       areaId: area.id,
       secret: await decryptSecret(integration.secret as string),
+      apiKey: integration.api_key
+        ? await decryptSecret(integration.api_key as string)
+        : null,
     };
   } catch (err) {
     console.error("[webhook] falha ao resolver área/segredo:", err);

@@ -208,12 +208,18 @@ export async function saveCheckoutSecret(
     return { ok: `${platform.label} desconectada.` };
   }
 
+  // Chave de API (só plataformas que pedem): em branco mantém a já salva.
+  const apiKey = platform.apiKey
+    ? String(formData.get("api_key") ?? "").trim()
+    : "";
+
   const { error } = await admin.from("checkout_integrations").upsert(
     {
       area_id: ctx.area.id,
       plataforma,
       secret: await encryptSecret(value),
       enabled: true,
+      ...(apiKey ? { api_key: await encryptSecret(apiKey) } : {}),
     },
     { onConflict: "area_id,plataforma" },
   );
@@ -223,6 +229,7 @@ export async function saveCheckoutSecret(
   await audit(ctx.area.id, ctx.user.email, "config.checkout_secret", {
     plataforma,
     removed: false,
+    api_key: apiKey ? "updated" : undefined,
   });
 
   revalidatePath("/integracoes");

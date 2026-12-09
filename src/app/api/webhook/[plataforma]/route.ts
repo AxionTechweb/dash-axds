@@ -28,6 +28,7 @@ import {
 } from "@/lib/webhooks/common";
 import { notifyPurchaseChange } from "@/lib/push-events";
 import { sendPurchase } from "@/lib/capi";
+import { fetchAsaasCustomer } from "@/lib/checkout/asaas-customer";
 import { notifyArea } from "@/lib/whatsapp/client";
 
 /**
@@ -168,6 +169,47 @@ function withMeta(platform: CheckoutPlatform, payload: unknown): unknown {
   }
 
   return { ...(payload as Record<string, unknown>), _meta: meta };
+}
+
+/**
+ * Desmonta o campo de rastreio em texto livre (`refQuery`) em `_ref.<chave>`:
+ * aceita query string (`utm_content=123&sck=abc`) ou só o ad_id (dígitos).
+ * Qualquer outra coisa (ex.: um código de pedido) é ignorada — tirar dígitos
+ * de "pedido_12345678" daria um ad_id falso.
+ */
+function withRef(platform: CheckoutPlatform, payload: unknown): unknown {
+  if (!platform.refQuery || typeof payload !== "object" || payload === null) {
+    return payload;
+  }
+  const raw = get(payload, platform.refQuery);
+  if (typeof raw !== "string" || !raw.trim()) return payload;
+  const value = raw.trim();
+
+  const ref: Record<string, string> = {};
+  if (/^\d{5,25}$/.test(value)) {
+    ref.ad_id = value;
+  } else if (value.includes("=")) {
+    for (const [k, v] of new URLSearchParams(value.replace(/^\?/, ""))) {
+      if (v.trim()) ref[k.trim().toLowerCase()] = v.trim();
+    }
+  }
+  return { ...(payload as Record<string, unknown>), _ref: ref };
+}
+
+/** Busca o cliente na API da plataforma e expõe em `_customer`. */
+async function withCustomer(
+  platform: CheckoutPlatform,
+  payload: unknown,
+  apiKey: string | null | undefined,
+): Promise<unknown> {
+  if (platform.enrichCustomer !== "asaas" || !apiKey) return payload;
+  if (typeof payload !== "object" || payload === null) return payload;
+  const customerId = get(payload, "payment.customer");
+  if (typeof customerId !== "string") return payload;
+  const customer = await fetchAsaasCustomer(apiKey, customerId);
+  return customer
+    ? { ...(payload as Record<string, unknown>), _customer: customer }
+    : payload;
 }
 
 /** Trata os valores-sentinela da plataforma ("Não Informado") como vazio. */
@@ -342,7 +384,12 @@ export async function POST(
   }
 
   // Achata arrays de rastreio (ex.: `saleMetas` da Greenn) em `_meta.<chave>`.
-  const source = withMeta(platform, payload);
+  // `_ref` (rastreio em texto livre) e `_customer` (cliente buscado na API).
+  const source = await withCustomer(
+    platform,
+    withRef(platform, withMeta(platform, payload)),
+    area.apiKey,
+  );
   const { paths } = platform;
 
   // Leitura de texto tratando os valores-sentinela da plataforma como vazio.
@@ -407,10 +454,15 @@ export async function POST(
   const telefone = pick(paths.phone);
   const produto = pick(paths.product);
   const valor = normalizeAmount(platform, firstNumber(source, paths.value));
-  const taxaPlataforma = normalizeAmount(
+  const liquido = normalizeAmount(
     platform,
-    firstNumber(source, paths.fee ?? []),
+    firstNumber(source, paths.netValue ?? []),
   );
+  const taxaPlataforma =
+    normalizeAmount(platform, firstNumber(source, paths.fee ?? [])) ??
+    (valor !== null && liquido !== null && valor >= liquido
+      ? Math.round((valor - liquido) * 100) / 100
+      : null);
   const moeda = pick(paths.currency);
 
   // Status anterior desta transação: a notificação push só sai quando o

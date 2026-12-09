@@ -294,6 +294,7 @@ export const SCHEMA: Record<string, TableMeta> = {
       "area_id",
       "plataforma",
       "secret",
+      "api_key",
       "enabled",
       "created_at",
       "updated_at"
