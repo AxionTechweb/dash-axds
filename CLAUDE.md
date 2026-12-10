@@ -114,6 +114,9 @@ Guardamos em claro **apenas o necessário para o match** de compra ao visitante:
 - `meta_leads` (D1): nome, e-mail, telefone e respostas dos **leads de formulário
   instantâneo da Meta**, lidos com `leads_retrieval`. Servem para mostrar o lead na aba
   Leads de /vendas (mascarado) e casar com compra aprovada por e-mail/telefone.
+- `meta_leads` também recebe os envios do **formulário do site** (`tracker.lead` com `lead`, id `site-…`,
+  `src/lib/site-leads.ts`): nome, e-mail, telefone e as respostas do formulário. Entram na aba Leads e na
+  mesma mensagem automática. Só de navegador (Origin permitida), até 5/h por IP e 60/h por área.
 - `lead_auto_messages` (D1): telefone e texto da mensagem automática enviada a cada lead
   (trava anti-duplicidade e registro do que saiu).
 

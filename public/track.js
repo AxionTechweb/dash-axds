@@ -241,7 +241,11 @@
     }
   }
 
-  function identify(contact) {
+  /**
+   * `leadInfo` só vem do tracker.lead (envio de formulário): o servidor grava o
+   * lead na aba Leads do painel. { form: "nome do formulário", answers: { campo: valor } }
+   */
+  function identify(contact, leadInfo) {
     var data = {
       userId: USER_ID,
       referrer: document.referrer || null,
@@ -255,6 +259,7 @@
     for (var i = 0; i < UTM_FIELDS.length; i++) {
       data[UTM_FIELDS[i]] = UTMS[UTM_FIELDS[i]] || null;
     }
+    if (leadInfo) data.lead = leadInfo;
 
     return post("/api/identify", data)
       .then(function (res) {
@@ -506,13 +511,34 @@
   /**
    * Lead de formulário: grava nome/e-mail/telefone no visitante e SÓ DEPOIS
    * manda o evento "lead" — assim a API de Conversões já sai com o contato.
-   * Uso: window.tracker.lead({ nome: "...", email: "...", telefone: "..." })
+   * Uso: window.tracker.lead({ nome: "...", email: "...", telefone: "...",
+   *        formulario: "Diagnóstico", respostas: { empresa: "...", objetivo: ["..."] } })
+   * Com e-mail ou telefone, o lead aparece na aba Leads do painel (e recebe a
+   * mensagem automática de WhatsApp, se ligada na área).
    */
   var leadSent = false;
   function lead(contact) {
     if (leadSent) return Promise.resolve();
     leadSent = true;
-    return identify(contact || {}).then(function () {
+    contact = contact || {};
+    var answers = {};
+    var src = contact.respostas && typeof contact.respostas === "object" ? contact.respostas : {};
+    var keys = Object.keys(src).slice(0, 20);
+    for (var k = 0; k < keys.length; k++) {
+      var v = src[keys[k]];
+      var key = String(keys[k]).slice(0, 60);
+      if (Array.isArray(v)) {
+        answers[key] = v.slice(0, 20).map(function (x) { return String(x).slice(0, 200); });
+      } else if (v !== null && v !== undefined && v !== "") {
+        answers[key] = String(v).slice(0, 500);
+      }
+    }
+    var leadInfo = {
+      form: contact.formulario ? String(contact.formulario).slice(0, 60) : null,
+      page: location.href.slice(0, 2048),
+      answers: answers,
+    };
+    return identify(contact, leadInfo).then(function () {
       return track("lead");
     });
   }

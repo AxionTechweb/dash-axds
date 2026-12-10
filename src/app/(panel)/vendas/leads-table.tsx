@@ -88,7 +88,14 @@ export function LeadsTable({ rows }: { rows: LeadRow[] }) {
                 <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                   {maskPhone(row.telefone)}
                 </td>
-                <td className="max-w-48 truncate px-3 py-2 text-xs">{row.campaign_name ?? "—"}</td>
+                <td className="max-w-48 truncate px-3 py-2 text-xs">
+                  {row.id.startsWith("site-") ? (
+                    <span className="mr-1.5 rounded-full bg-[hsl(var(--primary)/0.15)] px-2 py-0.5 text-[0.65rem] font-medium text-primary">
+                      Site
+                    </span>
+                  ) : null}
+                  {row.campaign_name ?? (row.id.startsWith("site-") ? "Formulário do site" : "—")}
+                </td>
                 <td className="max-w-40 truncate px-3 py-2 text-xs text-muted-foreground">
                   {row.adset_name ?? "—"}
                 </td>
@@ -149,7 +156,10 @@ function LeadDialog({ lead, onClose }: { lead: LeadRow | null; onClose: () => vo
                 <Field label="Conjunto" value={lead.adset_name ?? "—"} />
                 <Field label="Anúncio" value={lead.ad_name ?? "—"} />
                 <Field label="ad_id" value={lead.ad_id ?? "—"} />
-                <Field label="Formulário (id)" value={lead.form_id ?? "—"} />
+                <Field
+                  label={lead.id.startsWith("site-") ? "Origem" : "Formulário (id)"}
+                  value={lead.id.startsWith("site-") ? `Formulário do site (${(lead.form_id ?? "").replace(/^site:/, "")})` : (lead.form_id ?? "—")}
+                />
               </div>
 
               <div>

@@ -10,7 +10,10 @@ import {
 } from "@/lib/capture";
 import { getMirrorPixel } from "@/lib/capi";
 import { isValidVisitorId, newVisitorId } from "@/lib/ids";
+import { sendPendingLeadMessages } from "@/lib/meta/lead-autosend";
 import { enqueueDispatch, processDispatchQueue } from "@/lib/meta-wa/dispatch";
+import { rateLimit } from "@/lib/rate-limit";
+import { recordSiteLead } from "@/lib/site-leads";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -37,6 +40,18 @@ const IdentifySchema = z.object({
   utm_term: z.string().max(255).optional().nullable(),
   utm_content: z.string().max(255).optional().nullable(),
   referrer: z.string().max(2048).optional().nullable(),
+  // Envio de FORMULÁRIO do site (tracker.lead): vira lead na aba Leads.
+  lead: z
+    .object({
+      form: z.string().max(60).optional().nullable(),
+      page: z.string().max(2048).optional().nullable(),
+      answers: z
+        .record(z.string().max(60), z.union([z.string().max(500), z.array(z.string().max(200)).max(20)]))
+        .refine((r) => Object.keys(r).length <= 20, "respostas demais")
+        .optional(),
+    })
+    .optional()
+    .nullable(),
 });
 
 export async function OPTIONS(request: Request) {
@@ -112,6 +127,36 @@ export async function POST(request: Request) {
       });
       if (ready) await processDispatchQueue({ areaId: area.id, limit: 20, maxMs: 20_000 });
     });
+  }
+
+  // Formulário do site → lead na aba Leads + mensagem automática de WhatsApp
+  // (a mesma dos leads da Meta, se estiver ligada). Só de NAVEGADOR (Origin de
+  // domínio permitido) e com limite: sem isso, um script poderia usar este
+  // endpoint para o WhatsApp da área disparar para números aleatórios.
+  if (body.lead && (email || telefone) && request.headers.get("origin")) {
+    const ip = ctx.ip ?? "unknown";
+    const okIp = await rateLimit(`site_lead:${token}:${ip}`, 5, 3600);
+    const okArea = okIp && (await rateLimit(`site_lead_area:${token}`, 60, 3600));
+    if (okIp && okArea) {
+      const isNew = await recordSiteLead({
+        areaId: area.id,
+        userId,
+        nome: norm(body.nome),
+        email,
+        telefone,
+        form: norm(body.lead.form),
+        pageUrl: norm(body.lead.page),
+        answers: body.lead.answers ?? {},
+        utmCampaign: norm(body.utm_campaign),
+        utmContent: norm(body.utm_content),
+      }).catch((err) => {
+        console.error("[identify] falha ao gravar lead do site:", err);
+        return false;
+      });
+      if (isNew) after(() => sendPendingLeadMessages(area.id).then(() => undefined));
+    } else {
+      console.warn(`[identify] lead do site acima do limite (área ${area.id})`);
+    }
   }
 
   // Espelho no navegador (opcional): o track.js dispara no pixel com o mesmo
