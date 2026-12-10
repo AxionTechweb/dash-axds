@@ -1,5 +1,6 @@
 import {
   FileBarChart,
+  Gauge,
   Images,
   LayoutDashboard,
   LineChart,
@@ -55,5 +56,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/integracoes", label: "Integrações", icon: Plug, section: "operacao" },
   { href: "/regras", label: "Regras", icon: Zap, section: "operacao" },
   { href: "/configuracoes", label: "Configurações", icon: Settings, section: "operacao" },
+  { href: "/uso", label: "Uso e Limites", icon: Gauge, section: "operacao", adminOnly: true },
   { href: "/admin", label: "Admin", icon: ShieldCheck, section: "operacao", adminOnly: true },
 ];

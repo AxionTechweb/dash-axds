@@ -329,6 +329,18 @@ a da conta PayT.
 - LGPD: o CSV exportado traz e-mail/telefone **em claro** (a tela mascara); exportar e importar ficam
   em `audit_log` (`sales.csv_export` / `sales.csv_import`).
 
+## Uso e Limites (/uso, Operação, só admin) — Cloudflare
+
+- Adaptação da feature da versão 3.0 (lá era Supabase + Vercel). Limites da doc oficial em
+  `src/lib/usage/limits.ts` (puro): Workers Free 100 mil req/dia · Paid 10 mi/mês; D1 Free 5 mi lidas e
+  100 mil gravadas/dia, 500 MB por banco · Paid 25 bi lidas e 50 mi gravadas/mês, 10 GB por banco, 5 GB inclusos.
+- **Sem token:** tamanho do banco (`meta.size_after`) e linhas aproximadas por tabela
+  (`(SELECT max(rowid)) - (SELECT min(rowid))` em subconsultas separadas = 2 linhas lidas; juntas varrem tudo).
+- **Com token** (Account Analytics: Read, cifrado em `cloudflare_usage_settings`, migration 0010, linha única
+  global): GraphQL `workersInvocationsAdaptive` + `d1AnalyticsAdaptiveGroups` + `d1StorageAdaptiveGroups`,
+  da CONTA inteira (os limites são por conta). Plano escolhido no painel; Free = janela do dia UTC,
+  Paid = mês do calendário UTC (aproximação do ciclo de cobrança). Só leitura.
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.
