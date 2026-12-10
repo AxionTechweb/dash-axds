@@ -269,6 +269,7 @@
           USER_ID = body.userId;
           setCookie(UID_KEY, USER_ID);
           safeSet(localStorage, UID_KEY, USER_ID);
+          markPage();
         }
       })
       .catch(function () {
@@ -437,6 +438,24 @@
     return isCheckout;
   }
 
+  /**
+   * Mostra o id do visitante na barra de endereço (`?session_id=<user_id>`), sem
+   * recarregar a página (history.replaceState) e sem gerar nova entrada no
+   * histórico. Sempre o id DESTE navegador: um link copiado com o id de outra
+   * pessoa é corrigido na chegada.
+   */
+  function markPage() {
+    if (!window.history || !history.replaceState || !window.URL) return;
+    try {
+      var url = new URL(location.href);
+      if (url.searchParams.get("session_id") === USER_ID) return;
+      url.searchParams.set("session_id", USER_ID);
+      history.replaceState(history.state, "", url.toString());
+    } catch (e) {
+      // URL inesperada: só não marca.
+    }
+  }
+
   function decorateAll() {
     var anchors = document.querySelectorAll("a[href]");
     for (var i = 0; i < anchors.length; i++) decorateLink(anchors[i]);
@@ -447,6 +466,7 @@
   identify();
   track("page_view");
   decorateAll();
+  markPage();
 
   // Links criados depois (SPA, popups, builders) também são decorados.
   if (window.MutationObserver) {
