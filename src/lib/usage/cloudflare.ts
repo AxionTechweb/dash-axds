@@ -148,8 +148,21 @@ export async function getAccountUsage(
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.status === 401 || res.status === 403) {
-      return { usage: null, error: "A Cloudflare recusou o token. Ele precisa da permissão Account Analytics: Read nesta conta." };
+    if (!res.ok) {
+      // Mostra o código e a mensagem da própria Cloudflare (nunca o token): é o que
+      // diferencia permissão faltando, filtro de IP no token, conta errada etc.
+      let detail = "";
+      try {
+        const j = (await res.json()) as { errors?: { code?: number; message?: string }[] };
+        detail = (j.errors ?? []).map((e) => `${e.message ?? ""}${e.code ? ` (${e.code})` : ""}`).join("; ");
+      } catch {
+        // corpo sem JSON
+      }
+      const hint =
+        res.status === 401 || res.status === 403
+          ? " Confira se o token tem Account Analytics: Read nesta conta e se não tem filtro de IP (o painel roda nos servidores da Cloudflare)."
+          : "";
+      return { usage: null, error: `A Cloudflare respondeu HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}.${hint}` };
     }
     body = (await res.json()) as Gql;
   } catch {
