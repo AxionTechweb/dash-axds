@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertTriangle, Check, Loader2, RotateCw, Send } from "lucide-react";
-import { useActionState, useState, useTransition } from "react";
+import { AlertTriangle, Check, ChevronRight, Loader2, RotateCw, Send } from "lucide-react";
+import { Fragment, useActionState, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import {
   setCapiEnabled,
   type FormState,
 } from "./actions";
+import { CapiPayload } from "./capi-payload";
 
 export type CapiEventView = {
   id: string;
@@ -153,6 +154,7 @@ export function CapiConnect({
   summary: CapiSummaryView;
   events: CapiEventView[];
 }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const [state, action, pending] = useActionState<FormState, FormData>(saveCapiSettings, {});
   const [retryState, retryAction, retrying] = useActionState<FormState, FormData>(
     (prev) => retryCapiFailures(prev),
@@ -311,8 +313,16 @@ export function CapiConnect({
                 </thead>
                 <tbody>
                   {events.map((e) => (
-                    <tr key={e.id} className="border-t border-border">
+                    <Fragment key={e.id}>
+                    <tr
+                      className="cursor-pointer border-t border-border hover:bg-[hsl(var(--foreground)/0.03)]"
+                      onClick={() => setOpenId(openId === e.id ? null : e.id)}
+                      title="Clique para ver o payload enviado"
+                    >
                       <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">
+                        <ChevronRight
+                          className={cn("mr-1 inline size-3 transition-transform", openId === e.id && "rotate-90")}
+                        />
                         {TIME.format(new Date(e.createdAt))}
                       </td>
                       <td className="py-1.5 pr-3">{e.eventName}</td>
@@ -339,6 +349,8 @@ export function CapiConnect({
                         {e.error ?? (e.transactionId ? `transação ${e.transactionId}` : "")}
                       </td>
                     </tr>
+                    {openId === e.id ? <CapiPayload id={e.id} colSpan={6} /> : null}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

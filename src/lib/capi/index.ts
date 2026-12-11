@@ -486,6 +486,53 @@ export async function listCapiEvents(areaId: string, limit = 25): Promise<{ summ
   }
 }
 
+export type CapiEventDetail = {
+  eventId: string;
+  pixelId: string | null;
+  attempts: number;
+  sentAt: string | null;
+  fbtraceId: string | null;
+  error: string | null;
+  /** O evento exatamente como foi gravado e enviado em data[] (sem o token). */
+  payload: unknown;
+};
+
+/** Um envio, para conferir o payload na tela. Sempre filtrado pela área. */
+export async function getCapiEventDetail(areaId: string, id: string): Promise<CapiEventDetail | null> {
+  const db = await getDb();
+  const row = (await db
+    .prepare(
+      `SELECT event_id, pixel_id, attempts, sent_at, fbtrace_id, error, payload
+         FROM capi_events WHERE area_id = ? AND id = ?`,
+    )
+    .bind(areaId, id)
+    .first()) as {
+    event_id: string;
+    pixel_id: string | null;
+    attempts: number;
+    sent_at: string | null;
+    fbtrace_id: string | null;
+    error: string | null;
+    payload: string | null;
+  } | null;
+  if (!row) return null;
+  let payload: unknown = null;
+  try {
+    payload = row.payload ? JSON.parse(row.payload) : null;
+  } catch {
+    payload = row.payload;
+  }
+  return {
+    eventId: row.event_id,
+    pixelId: row.pixel_id,
+    attempts: Number(row.attempts),
+    sentAt: row.sent_at,
+    fbtraceId: row.fbtrace_id,
+    error: row.error,
+    payload,
+  };
+}
+
 /** Retenção: o registro dos envios fica 10 dias. */
 export async function cleanupCapiEvents(): Promise<void> {
   const db = await getDb();

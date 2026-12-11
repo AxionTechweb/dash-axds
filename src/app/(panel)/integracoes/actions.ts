@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlatform } from "@/lib/checkout/platforms";
-import { retryFailedCapi } from "@/lib/capi";
+import { getCapiEventDetail, retryFailedCapi, type CapiEventDetail } from "@/lib/capi";
 import { encryptSecret } from "@/lib/crypto";
 import { getDb } from "@/lib/db/client";
 import { META_API_VERSION } from "@/lib/meta/config";
@@ -1160,4 +1160,14 @@ export async function connectLeadgenWebhook(_prev: FormState, formData: FormData
     ...(failed.length ? { error: `Falhou em: ${failed.join("; ")}` } : {}),
     ok: `Webhook conectado. Páginas recebendo leads na hora: ${okPages.join(", ") || "nenhuma"}.`,
   };
+}
+
+/** Payload de um envio da CAPI (só da área ativa), carregado ao abrir a linha. */
+export async function getCapiPayload(id: string): Promise<CapiEventDetail | null> {
+  if (typeof id !== "string" || id.length > 64) return null;
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const area = await getActiveArea();
+  if (!area) return null;
+  return getCapiEventDetail(area.id, id);
 }
