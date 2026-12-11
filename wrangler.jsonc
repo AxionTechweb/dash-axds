@@ -43,7 +43,12 @@
 		]
 	},
 	// Domínio do painel (zona axionmitsc.com.br, mesma conta). Antes era CNAME pra Vercel.
-	"routes": [{ "pattern": "dash.axionmitsc.com.br", "custom_domain": true }],
+	// checkout.* é o mesmo Worker; o src/proxy.ts só deixa abrir as páginas de assinatura.
+	"routes": [
+		{ "pattern": "dash.axionmitsc.com.br", "custom_domain": true },
+		{ "pattern": "checkout.axionmitsc.com.br", "custom_domain": true }
+	],
+	"vars": { "CHECKOUT_HOST": "checkout.axionmitsc.com.br" },
 	// Sourcemap passa de 60 MB (limite da Cloudflare) e quebra o deploy.
 	"upload_source_maps": false,
 	"observability": { "enabled": true }

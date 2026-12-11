@@ -59,7 +59,7 @@ export function PlanForm({
           <Input name="nome" defaultValue={plan?.nome} required placeholder="Dash Pro" />
         </div>
         <div>
-          <Label>Endereço (/assinar/…)</Label>
+          <Label>Endereço (final do link)</Label>
           <Input name="slug" defaultValue={plan?.slug} required placeholder="dash-pro" />
         </div>
         <div>

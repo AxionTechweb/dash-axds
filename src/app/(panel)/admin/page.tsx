@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { getAccess } from "@/lib/access";
 import { getAreas } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
+import { checkoutUrl } from "@/lib/billing/checkout-host";
 import { getBillingConfig, listPlans, listSubscriptions } from "@/lib/billing/service";
 import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -152,8 +153,8 @@ export default async function AdminPage() {
             {plans.map((plan) => (
               <div key={plan.id} className="space-y-2 rounded-xl border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <a href={`/assinar/${plan.slug}`} target="_blank" className="font-mono text-primary hover:underline">
-                    /assinar/{plan.slug}
+                  <a href={checkoutUrl(plan.slug)} target="_blank" className="font-mono text-primary hover:underline">
+                    {checkoutUrl(plan.slug)}
                   </a>
                   <form action={togglePlan}>
                     <input type="hidden" name="id" value={plan.id} />
@@ -170,7 +171,7 @@ export default async function AdminPage() {
               <PlanForm />
             </div>
             <p className="text-[0.7rem] text-muted-foreground">
-              Página com todos os planos ativos: <a href="/assinar" target="_blank" className="font-mono text-primary hover:underline">/assinar</a>.
+              Página com todos os planos ativos: <a href={checkoutUrl()} target="_blank" className="font-mono text-primary hover:underline">{checkoutUrl()}</a>.
               Quem paga ganha uma área própria e recebe o convite por e-mail (vê só a área dele). Atraso de mais de 5 dias
               ou cancelamento tira o acesso; pagou, volta.
             </p>

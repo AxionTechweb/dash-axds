@@ -46,6 +46,13 @@ npm run cf:deploy                             # build + deploy
 npx wrangler secret bulk secrets.json         # arquivo temporário; apague depois
 ```
 
+## Domínio do checkout
+
+`CHECKOUT_HOST` (em `vars` no `wrangler.jsonc`) é um segundo domínio do mesmo Worker. Nele o
+`src/proxy.ts` só abre as páginas de assinatura: `/` lista os planos e `/<slug>` é o plano.
+Painel e `/api/*` não abrem ali; o webhook do Asaas continua no `SITE_URL`.
+O `wrangler deploy` cria o DNS e o certificado (já existir um registro DNS com o mesmo nome dá erro).
+
 ## Dados do Supabase → D1
 
 ```bash

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { checkoutHost, routeCheckout } from "@/lib/billing/checkout-host";
 import { getSessionFromToken, SESSION_COOKIE } from "@/lib/db/auth";
 
 /**
@@ -36,6 +37,19 @@ function isPublic(pathname: string): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Domínio do checkout: só as páginas de assinatura, sem sessão nem painel.
+  const host = request.headers.get("host")?.toLowerCase();
+  if (host && host === checkoutHost()) {
+    const route = routeCheckout(pathname);
+    if (route.type === "next") return NextResponse.next({ request });
+    if (route.type === "notFound") return new NextResponse("Not found", { status: 404 });
+    const url = request.nextUrl.clone();
+    url.pathname = route.pathname;
+    if (route.type === "rewrite") return NextResponse.rewrite(url, { request });
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
 
   // Rota pública sem cookie: nem consulta o banco.
   const token = request.cookies.get(SESSION_COOKIE)?.value;
