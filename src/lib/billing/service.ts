@@ -258,6 +258,62 @@ export async function startSubscription(plan: Plan, payer: Payer): Promise<{ url
   return { url: invoiceUrl };
 }
 
+/* ------------------------------------------------- compra avulsa */
+
+export type Buyer = {
+  nome: string;
+  email: string;
+  cpfCnpj: string;
+  telefone: string | null;
+  forma: "cartao" | "pix";
+};
+
+/**
+ * Checkout de produto (compra avulsa): cria/acha o cliente no Asaas e uma
+ * cobrança única (cartão ou Pix) e devolve a tela de pagamento do Asaas.
+ * A venda entra no painel pelo webhook de Integrações › Checkout (Asaas);
+ * `ref` vai no externalReference (utm_content=<ad_id>&sck=<visitante>) pra
+ * atribuir ao anúncio.
+ */
+export async function startPayment(
+  plan: Plan,
+  buyer: Buyer,
+  ref: string | null,
+): Promise<{ url?: string; error?: string }> {
+  const chave = await apiKey();
+  if (!chave) return { error: "Pagamentos indisponíveis no momento. Fale com a gente." };
+
+  const cpf = buyer.cpfCnpj.replace(/\D/g, "");
+  const fone = buyer.telefone?.replace(/\D/g, "").slice(-11) || undefined;
+
+  // Mesmo CPF/CNPJ reaproveita o cliente no Asaas.
+  let customerId = "";
+  const busca = await asaas(chave, `/customers?cpfCnpj=${cpf}&limit=1`);
+  const achado = (busca.d?.data as { id?: string }[] | undefined)?.[0]?.id;
+  if (achado) customerId = String(achado);
+  else {
+    const c = await asaas(chave, "/customers", "POST", {
+      name: buyer.nome.slice(0, 100),
+      cpfCnpj: cpf,
+      email: buyer.email,
+      mobilePhone: fone,
+    });
+    if (!c.ok || !c.d?.id) return { error: erroAsaas(c, "Não deu pra cadastrar seus dados no pagamento. Confira o CPF/CNPJ.") };
+    customerId = String(c.d.id);
+  }
+
+  const pay = await asaas(chave, "/payments", "POST", {
+    customer: customerId,
+    billingType: buyer.forma === "cartao" ? "CREDIT_CARD" : "PIX",
+    value: Math.round(plan.valor * 100) / 100,
+    dueDate: todayBRT(),
+    description: plan.nome.slice(0, 500),
+    externalReference: ref || undefined,
+  });
+  if (!pay.ok || !pay.d?.invoiceUrl) return { error: erroAsaas(pay, "O pagamento recusou a cobrança. Tente de novo.") };
+  return { url: String(pay.d.invoiceUrl) };
+}
+
 /* --------------------------------------------------------- webhook */
 
 type SubRow = {

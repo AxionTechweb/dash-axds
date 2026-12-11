@@ -51,7 +51,7 @@ export async function removeAsaasKey(_prev: BillingState): Promise<BillingState>
 
 const PlanSchema = z.object({
   id: z.string().max(64).optional(),
-  nome: z.string().trim().min(2, "Nome do plano.").max(60),
+  nome: z.string().trim().min(2, "Nome do produto.").max(60),
   slug: z
     .string()
     .trim()
@@ -91,11 +91,11 @@ export async function savePlan(_prev: BillingState, formData: FormData): Promise
     }
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    return { error: /UNIQUE/.test(m) ? "Já existe um plano com esse endereço." : `Falha ao salvar: ${m}` };
+    return { error: /UNIQUE/.test(m) ? "Já existe um produto com esse endereço." : `Falha ao salvar: ${m}` };
   }
   await audit(access.email, p.id ? "billing.plan_update" : "billing.plan_create", { slug: p.slug, valor: p.valor });
   revalidatePath("/admin");
-  return { ok: "Plano salvo. Assinaturas antigas seguem com o valor de quando assinaram." };
+  return { ok: "Produto salvo." };
 }
 
 export async function togglePlan(formData: FormData): Promise<void> {

@@ -149,7 +149,7 @@ export default async function AdminPage() {
           <AsaasKeyForm connected={billing.conectado} />
 
           <div className="space-y-3">
-            <span className="micro-label">Planos</span>
+            <span className="micro-label">Produtos</span>
             {plans.map((plan) => (
               <div key={plan.id} className="space-y-2 rounded-xl border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -171,9 +171,9 @@ export default async function AdminPage() {
               <PlanForm />
             </div>
             <p className="text-[0.7rem] text-muted-foreground">
-              Página com todos os planos ativos: <a href={checkoutUrl()} target="_blank" className="font-mono text-primary hover:underline">{checkoutUrl()}</a>.
-              Quem paga ganha uma área própria e recebe o convite por e-mail (vê só a área dele). Atraso de mais de 5 dias
-              ou cancelamento tira o acesso; pagou, volta.
+              Página com todos os produtos ativos: <a href={checkoutUrl()} target="_blank" className="font-mono text-primary hover:underline">{checkoutUrl()}</a>.
+              Cobrança avulsa (cartão ou Pix). A venda entra em Vendas pelo webhook do Asaas em Integrações › Checkout.
+              Link com ?utm_content=&lt;ad_id&gt;&amp;sck=&lt;visitante&gt; atribui a venda ao anúncio.
             </p>
           </div>
 

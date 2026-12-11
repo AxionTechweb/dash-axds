@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Brand } from "@/components/brand";
 import type { Branding } from "@/lib/branding";
 
-/** Moldura das páginas públicas de assinatura (mesmo visual do login). */
+/** Moldura das páginas públicas do checkout (mesmo visual do login). */
 export function CheckoutShell({
   branding,
   children,
@@ -24,7 +24,7 @@ export function CheckoutShell({
           <Brand branding={branding} imgClassName="h-9 w-auto" />
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[hsl(var(--foreground)/0.04)] px-3 py-1">
             <span className="status-dot" />
-            <span className="micro-label">Assinatura</span>
+            <span className="micro-label">Checkout</span>
           </div>
         </div>
         {children}

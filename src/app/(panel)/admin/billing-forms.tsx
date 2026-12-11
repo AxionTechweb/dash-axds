@@ -37,7 +37,7 @@ export function AsaasKeyForm({ connected }: { connected: boolean }) {
         </form>
       ) : null}
       <p className="text-[0.7rem] text-muted-foreground">
-        Asaas › Integrações › Chave de API. Ao ligar, o painel cria sozinho o webhook das assinaturas. A chave fica
+        Asaas › Integrações › Chave de API. A chave fica
         cifrada e não aparece mais. Use uma chave de sandbox ($aact_hmlg_) para testar sem cobrar de verdade.
       </p>
     </div>
@@ -56,14 +56,14 @@ export function PlanForm({
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label>Nome</Label>
-          <Input name="nome" defaultValue={plan?.nome} required placeholder="Dash Pro" />
+          <Input name="nome" defaultValue={plan?.nome} required placeholder="Formação" />
         </div>
         <div>
           <Label>Endereço (final do link)</Label>
-          <Input name="slug" defaultValue={plan?.slug} required placeholder="dash-pro" />
+          <Input name="slug" defaultValue={plan?.slug} required placeholder="formacao" />
         </div>
         <div>
-          <Label>Valor mensal (R$)</Label>
+          <Label>Valor (R$)</Label>
           <Input name="valor" defaultValue={plan ? String(plan.valor).replace(".", ",") : ""} required inputMode="decimal" placeholder="197,00" />
         </div>
       </div>
@@ -79,7 +79,7 @@ export function PlanForm({
       </div>
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" variant={plan ? "secondary" : "primary"} disabled={pending}>
-          {pending ? "Salvando..." : plan ? "Salvar" : "Criar plano"}
+          {pending ? "Salvando..." : plan ? "Salvar" : "Criar produto"}
         </Button>
         <Msg state={state} />
       </div>

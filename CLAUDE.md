@@ -77,9 +77,13 @@ Um **painel de LEITURA e análise** de tracking e atribuição de anúncios. O s
 - Push (`sendPush(payload, areaId)`) vai só para admins + clientes da área.
 
 ### Assinatura (checkout próprio Asaas, migration 0006)
-- Público: `/assinar` (planos) e `/assinar/<slug>` → cria cliente + assinatura mensal no Asaas
-  e manda para a 1ª fatura (`invoiceUrl`). Cartão = `CREDIT_CARD` (cobra sozinho); Pix/boleto =
-  `UNDEFINED` (fatura todo mês).
+- **11/12/2026: o checkout público virou COMPRA AVULSA de produto** (pedido do Gustavo): `/assinar`
+  (produtos = `billing_plans`) e `/assinar/<slug>` → `startPayment` cria cliente + cobrança única
+  (`POST /payments`, `CREDIT_CARD` ou `PIX`) e manda para o `invoiceUrl`. Não cria área nem login.
+  A venda entra em Vendas pelo webhook de Integrações › Checkout (Asaas). `?utm_content=<ad_id>&sck=<visitante>`
+  no link vai para o `externalReference` (atribuição). `startSubscription` e a ativação abaixo ficaram
+  no código, sem uso pelo formulário.
+- (Antes) assinatura mensal: cartão = `CREDIT_CARD` (cobra sozinho); Pix/boleto = `UNDEFINED`.
 - Webhook `/api/billing/asaas` (header `asaas-access-token`, só o hash fica no banco; criado
   sozinho ao colar a chave no Admin). 1º pagamento → cria área + usuário `cliente` + convite.
   Atraso > 5 dias (`OVERDUE_GRACE_DAYS`) ou cancelamento esconde a área do cliente; pagou, volta.
