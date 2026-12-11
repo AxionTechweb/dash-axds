@@ -9,6 +9,7 @@ import {
   tokenFrom,
 } from "@/lib/capture";
 import { getMirrorPixel } from "@/lib/capi";
+import { isHeatmapEnabled } from "@/lib/heatmap";
 import { isValidVisitorId, newVisitorId } from "@/lib/ids";
 import { sendPendingLeadMessages } from "@/lib/meta/lead-autosend";
 import { enqueueDispatch, processDispatchQueue } from "@/lib/meta-wa/dispatch";
@@ -161,7 +162,7 @@ export async function POST(request: Request) {
 
   // Espelho no navegador (opcional): o track.js dispara no pixel com o mesmo
   // event_id da CAPI. Só vem quando a chave da Meta está LIGADA.
-  const pixel = await getMirrorPixel(area.id);
-
-  return json(pixel ? { userId, pixel } : { userId }, 200, headers);
+  // Mapa de calor: com a coleta ligada na área, o track.js passa a medir a página.
+  const [pixel, heat] = await Promise.all([getMirrorPixel(area.id), isHeatmapEnabled(area.id)]);
+  return json({ userId, ...(pixel ? { pixel } : {}), ...(heat ? { heat: true } : {}) }, 200, headers);
 }

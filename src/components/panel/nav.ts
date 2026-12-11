@@ -1,5 +1,6 @@
 import {
   FileBarChart,
+  Flame,
   Gauge,
   Images,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   ShoppingCart,
   Video,
   Wallet,
+  Users,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +49,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/campanhas", label: "Campanhas", icon: Megaphone, section: "analise" },
   { href: "/criativos", label: "Criativos", icon: Images, section: "analise" },
   { href: "/vendas", label: "Vendas", icon: ShoppingCart, section: "analise" },
+  { href: "/visitantes", label: "Visitantes", icon: Users, section: "analise" },
+  { href: "/mapa-de-calor", label: "Mapa de Calor", icon: Flame, section: "analise" },
   { href: "/jornada", label: "Jornada do cliente", icon: Route, section: "analise" },
   { href: "/financeiro", label: "Financeiro", icon: Wallet, section: "analise" },
   { href: "/ga4", label: "GA4", icon: LineChart, section: "analise" },

@@ -269,6 +269,8 @@
         if (body && typeof body.pixel === "string" && /^\d{5,20}$/.test(body.pixel)) {
           enableMirror(body.pixel);
         }
+        // Mapa de calor ligado na área: começa a medir esta exibição.
+        if (body && body.heat === true) startHeat();
         // Se o servidor devolveu outro id (ex.: o nosso era inválido), adota.
         if (body && isValidId(body.userId) && body.userId !== USER_ID) {
           USER_ID = body.userId;
@@ -464,6 +466,127 @@
   function decorateAll() {
     var anchors = document.querySelectorAll("a[href]");
     for (var i = 0; i < anchors.length; i++) decorateLink(anchors[i]);
+  }
+
+  /* ---------------------------------------------------------- mapa de calor */
+
+  /**
+   * Só roda quando a área liga o Mapa de Calor (o /api/identify avisa). Mede,
+   * desde a abertura da página: rolagem máxima, até 30 cliques (só a posição) e
+   * os segundos em que cada faixa de 5% da página ficou na tela. Manda um resumo
+   * quando a aba some ou a página fecha (sendBeacon); o servidor fica com o de
+   * maior duração de cada exibição. Nenhum texto ou elemento é coletado.
+   */
+  var heatStarted = false;
+  function startHeat() {
+    if (heatStarted) return;
+    heatStarted = true;
+    var VIEW_ID = newEventId();
+    var start = Date.now();
+    var clicks = [];
+    var bands = [];
+    for (var i = 0; i < 20; i++) bands.push(0);
+    var depth = 0;
+    var docH = 1;
+    var lastY = 0;
+    var lastT = Date.now();
+    var visible = document.visibilityState !== "hidden";
+    var scrollTimer = 0;
+
+    function tick() {
+      var now = Date.now();
+      // Aba escondida não conta; nenhum intervalo passa de 60 s (computador que dormiu).
+      var secs = Math.min(60, (now - lastT) / 1000);
+      var vh = window.innerHeight || 0;
+      var H = Math.max(
+        document.body ? document.body.scrollHeight : 0,
+        document.documentElement.scrollHeight,
+        1
+      );
+      lastT = now;
+      if (visible) {
+        for (var b = Math.floor((lastY * 20) / H); b < 20 && (b * H) / 20 < lastY + vh; b++) {
+          bands[b] += secs;
+        }
+      }
+      lastY = window.pageYOffset || 0;
+      depth = Math.max(depth, Math.min(100, Math.round(((lastY + vh) * 100) / H)));
+      docH = H;
+    }
+
+    function send() {
+      tick();
+      var a = [];
+      for (var j = 0; j < 20; j++) a.push(Math.round(bands[j] * 10) / 10);
+      var payload = JSON.stringify({
+        id: VIEW_ID,
+        userId: USER_ID,
+        url: PAGE_URL,
+        w: window.innerWidth || 0,
+        h: Math.round(docH),
+        d: depth,
+        s: Math.round((Date.now() - start) / 1000),
+        c: clicks.slice(0, 30),
+        b: a,
+        ad: AD_ID,
+        k: checkoutSent ? 1 : 0,
+      });
+      var url = ENDPOINT + "/api/heat?a=" + encodeURIComponent(AREA);
+      try {
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(url, new Blob([payload], { type: "text/plain;charset=UTF-8" }));
+          return;
+        }
+      } catch (e) {
+        // cai no fetch abaixo
+      }
+      try {
+        fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: payload,
+          keepalive: true,
+          mode: "cors",
+          credentials: "omit",
+        }).catch(function () {});
+      } catch (e) {
+        // silencioso
+      }
+    }
+
+    tick();
+    setInterval(tick, 5000);
+    window.addEventListener(
+      "scroll",
+      function () {
+        if (!scrollTimer) {
+          scrollTimer = setTimeout(function () {
+            scrollTimer = 0;
+            tick();
+          }, 250);
+        }
+      },
+      { passive: true }
+    );
+    document.addEventListener("visibilitychange", function () {
+      tick();
+      visible = document.visibilityState !== "hidden";
+      if (!visible) send();
+    });
+    window.addEventListener("pagehide", send);
+    document.addEventListener(
+      "click",
+      function (e) {
+        // Clique de teclado (sem posição) não conta.
+        if (clicks.length < 30 && (e.clientX || e.clientY)) {
+          clicks.push([
+            Math.round((e.clientX * 1000) / Math.max(1, document.documentElement.clientWidth)),
+            Math.round(e.clientY + (window.pageYOffset || 0)),
+          ]);
+        }
+      },
+      true
+    );
   }
 
   /* ------------------------------------------------------------------ boot */

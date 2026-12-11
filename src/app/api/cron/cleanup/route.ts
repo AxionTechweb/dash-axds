@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { cleanupCapiEvents, retryFailedCapi } from "@/lib/capi";
 import { json } from "@/lib/capture";
+import { cleanupHeatViews } from "@/lib/heatmap";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -44,7 +45,10 @@ export async function GET(request: Request) {
       console.warn("[cron/cleanup] capi:", err);
     }
 
-    return json({ ok: true, capi }, 200);
+    // Mapa de calor: exibições com mais de 30 dias.
+    const heatRemoved = await cleanupHeatViews();
+
+    return json({ ok: true, capi, heatRemoved }, 200);
   } catch (err) {
     console.error("[cron/cleanup] falha:", err);
     return json({ error: "cleanup_failed" }, 500);

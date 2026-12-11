@@ -344,6 +344,22 @@ a da conta PayT.
   da CONTA inteira (os limites são por conta). Plano escolhido no painel; Free = janela do dia UTC,
   Paid = mês do calendário UTC (aproximação do ciclo de cobrança). Só leitura.
 
+## Mapa de Calor (/mapa-de-calor) e Visitantes (/visitantes)
+
+- Adaptados da versão 3.0. **Ambos dependem do `track.js`** (captura opcional): sem ele ficam vazios.
+- **Mapa de Calor** (migration `0011_heatmap`): nasce **DESLIGADO** por área (`heatmap_settings`, botão na
+  página, `audit_log` `heatmap.enable/disable`). Ligado, o `/api/identify` responde `heat: true` e o
+  `track.js` (`startHeat`) manda um resumo por exibição para `/api/heat?a=<token>` (sendBeacon text/plain,
+  a cada 5 s e ao sair): até 30 cliques `[x‰ da largura, y px]`, profundidade, tempo e 20 faixas de atenção.
+  Sem teclas, textos ou gravação de tela. 1 linha por exibição (`heat_views`, upsert pelo id; resumo mais curto
+  é ignorado), retenção 30 dias no cron de limpeza. Rate limit 120/min por área+IP, CORS da área.
+- Página = origem+caminho sem query (`pageKey`); aparelho por largura (< 768 = celular). Contas puras em
+  `src/lib/heatmap/calc.ts`; a página analisada aparece num iframe `sandbox=""` (sem scripts, a visita do painel
+  não conta). Engajamento por anúncio = visitas com `utm_content` numérico, nome do anúncio vindo da Meta.
+- **Visitantes**: só leitura de `events_log` (page_view / initiate_checkout), `visitors` (referrer/UTM de fallback)
+  e `purchases` aprovadas. Tudo em visitantes únicos; "compraram" = venda aprovada cujo `user_id` é de um visitante
+  do período. Dias em UTC, como o resto do painel. Contas puras em `src/lib/visitors/calc.ts`.
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.
