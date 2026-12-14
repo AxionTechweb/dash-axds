@@ -255,6 +255,31 @@ function NodeCard({
 
 /* ---------- setas ---------- */
 
+/** Espaço vertical entre pílulas de ação que saem do mesmo bloco. */
+const PILL_GAP = 30;
+
+/**
+ * Posição de cada pílula de ação: logo após a saída do bloco e, quando várias
+ * setas com ação saem do mesmo bloco, empilhadas na ordem da altura do destino
+ * (a de cima fica em cima), para nunca se taparem.
+ */
+function pillSlots(nodes: FunnelNode[], edges: FunnelEdge[]) {
+  const y = new Map(nodes.map((n) => [n.id, n.y]));
+  const groups = new Map<string, FunnelEdge[]>();
+  for (const e of edges) {
+    if (!e.action) continue;
+    const list = groups.get(e.from) ?? [];
+    list.push(e);
+    groups.set(e.from, list);
+  }
+  const offset = new Map<string, number>();
+  for (const list of groups.values()) {
+    list.sort((a, b) => (y.get(a.to) ?? 0) - (y.get(b.to) ?? 0));
+    list.forEach((e, i) => offset.set(e.id, (i - (list.length - 1) / 2) * PILL_GAP));
+  }
+  return offset;
+}
+
 function edgeGeometry(a: FunnelNode, b: FunnelNode) {
   const x1 = a.x + NODE_W;
   const y1 = a.y + PORT_Y;
@@ -265,13 +290,7 @@ function edgeGeometry(a: FunnelNode, b: FunnelNode) {
   // Ponto do meio da curva (t = 0,5) para o rótulo.
   const mx = 0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2;
   const my = 0.5 * y1 + 0.5 * y2;
-  // Ponto da pílula de ação: sobre a própria curva, logo após a saída (t = 0,2),
-  // para duas setas que saem do mesmo bloco não se taparem.
-  const t = 0.2;
-  const u = 1 - t;
-  const px = u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2;
-  const py = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2;
-  return { x1, y1, x2, y2, path, mx, my, px, py };
+  return { x1, y1, x2, y2, path, mx, my };
 }
 
 /* ---------- painel lateral ---------- */
@@ -525,6 +544,7 @@ export function FunnelEditor({
   const metrics = useMemo(() => nodeMetrics(data, stats), [data, stats]);
   const total = useMemo(() => funnelTotal(data), [data]);
   const byId = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
+  const pills = useMemo(() => pillSlots(data.nodes, data.edges), [data.nodes, data.edges]);
 
   const change = useCallback((fn: (d: FunnelData) => FunnelData) => {
     setData((d) => fn(d));
@@ -856,6 +876,7 @@ export function FunnelEditor({
 
             {/* rótulos e pílulas das setas */}
             {data.edges.map((edge) => {
+              const pillOffset = pills.get(edge.id) ?? 0;
               const a = byId.get(edge.from);
               const b = byId.get(edge.to);
               if (!a || !b) return null;
@@ -882,7 +903,7 @@ export function FunnelEditor({
                         "absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border-2 bg-[hsl(var(--background))] px-2.5 py-1 text-[11px] font-semibold text-foreground shadow-[0_0_0_4px_hsl(var(--background))]",
                         sel?.kind === "edge" && sel.id === edge.id ? "border-primary" : "border-foreground/50",
                       )}
-                      style={{ left: g.px, top: g.py }}
+                      style={{ left: g.x1 + 44, top: g.y1 + pillOffset }}
                     >
                       <MousePointer2 className="mr-1 inline size-3 fill-foreground" />
                       {edge.action}
