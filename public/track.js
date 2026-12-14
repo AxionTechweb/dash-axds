@@ -8,7 +8,8 @@
  *  - gera/lê o user_id anônimo (cookie first-party + localStorage);
  *  - captura UTMs e referrer (e guarda o ad_id vindo de utm_content);
  *  - chama /api/identify e /api/event (page_view, initiate_checkout);
- *  - decora links de checkout (Hotmart/Kiwify) e WhatsApp com user_id e ad_id;
+ *  - decora links de checkout (Hotmart/Kiwify/Cakto) e WhatsApp com user_id e ad_id;
+ *  - mostra ?session_id=<user_id> na URL só se a área tiver a opção ligada;
  *  - lê/cria os cookies _fbp e _fbc (este a partir do fbclid) e gera um
  *    event_id por evento.
  *
@@ -276,8 +277,10 @@
           USER_ID = body.userId;
           setCookie(UID_KEY, USER_ID);
           safeSet(localStorage, UID_KEY, USER_ID);
-          markPage();
+          decorateAll();
         }
+        // session_id na URL só quando a área pede (opção em Configurações).
+        if (body && body.sessionUrl === true) markPage();
       })
       .catch(function () {
         /* silencioso: captura nunca deve quebrar a página */
@@ -369,6 +372,10 @@
     return /(^|\.)kiwify\.com(\.br)?$/.test(host);
   }
 
+  function isCakto(host) {
+    return /(^|\.)cakto\.com\.br$/.test(host);
+  }
+
   function isWhatsApp(host) {
     return (
       host === "wa.me" ||
@@ -430,6 +437,11 @@
       setParamIfAbsent(url, "sck", USER_ID);
       setParam(url, "s1", USER_ID);
       setParam(url, "utm_content", AD_ID);
+      isCheckout = true;
+    } else if (isCakto(host)) {
+      // Cakto: user_id no `sck` (volta no webhook em data.sck), ad_id em utm_content.
+      setParamIfAbsent(url, "sck", USER_ID);
+      setParamIfAbsent(url, "utm_content", AD_ID);
       isCheckout = true;
     } else if (isWhatsApp(host)) {
       var text = url.searchParams.get("text") || "";
@@ -594,7 +606,6 @@
   identify();
   track("page_view");
   decorateAll();
-  markPage();
 
   // Links criados depois (SPA, popups, builders) também são decorados.
   if (window.MutationObserver) {

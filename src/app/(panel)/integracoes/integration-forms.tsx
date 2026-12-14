@@ -39,6 +39,7 @@ export function SettingsForm({
   gatewayFeePct,
   gatewayFeeFixed,
   breakEvenValue,
+  showSessionId,
 }: {
   currency: string;
   taxRate: number;
@@ -47,6 +48,7 @@ export function SettingsForm({
   gatewayFeePct: number;
   gatewayFeeFixed: number;
   breakEvenValue: number;
+  showSessionId: boolean;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     saveSettings,
@@ -156,6 +158,24 @@ export function SettingsForm({
             Uma por linha. Deixe vazio se você não usa o snippet — a atribuição
             por anúncio não depende disto.
           </p>
+          <label className="mt-3 flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              name="show_session_id"
+              defaultChecked={showSessionId}
+              className="mt-0.5 size-4 accent-[hsl(var(--primary))]"
+            />
+            <span>
+              <span className="block font-medium text-foreground">
+                Mostrar o ID do visitante na URL (?session_id=)
+              </span>
+              <span className="block text-muted-foreground">
+                Só para sites que leem esse parâmetro. Os checkouts recebem o ID
+                pelo indexador próprio de cada um (ex.: sck na Cakto, Hotmart e
+                Kiwify), com ou sem esta opção.
+              </span>
+            </span>
+          </label>
         </div>
       </details>
 

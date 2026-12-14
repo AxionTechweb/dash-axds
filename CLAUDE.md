@@ -205,6 +205,10 @@ migra os dados e remove as colunas.
 - **CORS**: `allowed_origins` **vazio nega tudo** (estado "ainda não configurado") e o erro
   é explícito no corpo da resposta. Requisição sem header `Origin` (server-to-server) passa,
   protegida por token + rate limit. Suporta curinga `*.exemplo.com`.
+- **`?session_id=<user_id>` na URL** (`markPage`) só nas áreas com `settings.show_session_id` ligado
+  (migration 0013; Configurações › Origens permitidas). O `/api/identify` responde `sessionUrl: true`.
+  Área nova nasce desligada. Checkouts recebem o id pelo indexador PRÓPRIO, sempre: Hotmart/Kiwify/Cakto
+  no `sck` (Cakto também `utm_content` = ad_id).
 - **UTMs = last touch**: valor novo sobrescreve, valor nulo **nunca apaga** o anterior
   (`coalesce` nas RPCs). Assim, navegação interna sem UTM não perde a origem da visita.
 - **IP/user-agent/GEO vêm do SERVIDOR** (headers `x-forwarded-for`, `x-vercel-ip-*`),
