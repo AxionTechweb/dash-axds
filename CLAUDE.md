@@ -364,6 +364,16 @@ a da conta PayT.
   e `purchases` aprovadas. Tudo em visitantes únicos; "compraram" = venda aprovada cujo `user_id` é de um visitante
   do período. Dias em UTC, como o resto do painel. Contas puras em `src/lib/visitors/calc.ts`.
 
+## Funil da oferta (/funil)
+
+- Editor do desenho do funil (migration `0012_offer_funnels`): N funis por área, o desenho inteiro num JSON
+  validado por zod (`FunnelDataSchema` em `src/lib/funnels/model.ts`, puro: setas órfãs saem, ids únicos, limites
+  de tamanho). Editor próprio (HTML + SVG, sem biblioteca de diagrama) em `src/app/(panel)/funil/funnel-editor.tsx`.
+- Números NUNCA são copiados para o JSON: calculados na hora (`getFunnelStats`) a partir de `purchases` aprovadas
+  por `produto` e visitantes únicos de `events_log` por página (`normalizeUrl`), no período do seletor global.
+- Taxa do bloco = valor ÷ soma dos blocos que apontam para ele; seta com ação "recusou" usa como base quem chegou ao
+  bloco anterior menos quem comprou nele. Placar "quanto o lead já gastou" = soma dos blocos marcados (`inTotal`).
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.

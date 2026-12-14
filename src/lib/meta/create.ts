@@ -121,9 +121,25 @@ async function graphDelete(id: string, token: string): Promise<void> {
 
 /* ------------------------------------------------------------ ativos da conta */
 
+/** Só aceita https (a URL vem da Meta, mas vai parar num <img> do painel). */
+function safePictureUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export type AccountAssets = {
   /** instagram = conta do IG ligada à página (destino Instagram Direct). */
-  pages: { id: string; name: string; instagram: { id: string; username: string | null } | null }[];
+  pages: {
+    id: string;
+    name: string;
+    /** Foto de perfil da página (URL do CDN da Meta, expira; não guardar). */
+    picture: string | null;
+    instagram: { id: string; username: string | null } | null;
+  }[];
   pixels: { id: string; name: string }[];
   campaigns: { id: string; name: string; status: string; dailyBudget: number | null }[];
   currency: string | null;
@@ -145,16 +161,22 @@ export async function loadAccountAssets(
   type PageEdge = Edge<{
     id: string;
     name: string;
+    picture?: { data?: { url?: string } };
     instagram_business_account?: { id: string; username?: string };
   }>;
-  // Com a conta do Instagram de cada página; se o token não puder ler o IG,
-  // cai para só id/nome (senão a lista de páginas inteira sumiria).
+  // Com a foto e a conta do Instagram de cada página; se o token não puder ler o
+  // IG, cai para foto + id/nome e, por último, só id/nome (senão a lista sumiria).
   const loadPages = async () => {
     const withIg = await graphGet<PageEdge>(`${actId}/promote_pages`, token, {
-      fields: "id,name,instagram_business_account{id,username}",
+      fields: "id,name,picture.width(64).height(64){url},instagram_business_account{id,username}",
       limit: "100",
     });
     if (withIg.ok) return withIg;
+    const withPicture = await graphGet<PageEdge>(`${actId}/promote_pages`, token, {
+      fields: "id,name,picture.width(64).height(64){url}",
+      limit: "100",
+    });
+    if (withPicture.ok) return withPicture;
     return graphGet<PageEdge>(`${actId}/promote_pages`, token, { fields: "id,name", limit: "100" });
   };
 
@@ -182,6 +204,7 @@ export async function loadAccountAssets(
       ? (pages.data.data ?? []).map((p) => ({
           id: p.id,
           name: p.name,
+          picture: safePictureUrl(p.picture?.data?.url),
           instagram: p.instagram_business_account
             ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? null }
             : null,

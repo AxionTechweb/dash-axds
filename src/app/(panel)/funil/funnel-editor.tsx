@@ -265,7 +265,13 @@ function edgeGeometry(a: FunnelNode, b: FunnelNode) {
   // Ponto do meio da curva (t = 0,5) para o rótulo.
   const mx = 0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2;
   const my = 0.5 * y1 + 0.5 * y2;
-  return { x1, y1, x2, y2, path, mx, my };
+  // Ponto da pílula de ação: sobre a própria curva, logo após a saída (t = 0,2),
+  // para duas setas que saem do mesmo bloco não se taparem.
+  const t = 0.2;
+  const u = 1 - t;
+  const px = u * u * u * x1 + 3 * u * u * t * (x1 + dx) + 3 * u * t * t * (x2 - dx) + t * t * t * x2;
+  const py = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2;
+  return { x1, y1, x2, y2, path, mx, my, px, py };
 }
 
 /* ---------- painel lateral ---------- */
@@ -873,10 +879,10 @@ export function FunnelEditor({
                     <span
                       onPointerDown={select}
                       className={cn(
-                        "absolute -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border-2 bg-[hsl(var(--background))] px-2.5 py-1 text-[11px] font-semibold text-foreground shadow-[0_0_0_4px_hsl(var(--background))]",
+                        "absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border-2 bg-[hsl(var(--background))] px-2.5 py-1 text-[11px] font-semibold text-foreground shadow-[0_0_0_4px_hsl(var(--background))]",
                         sel?.kind === "edge" && sel.id === edge.id ? "border-primary" : "border-foreground/50",
                       )}
-                      style={{ left: g.x1 + 16, top: g.y1 + (g.y2 > g.y1 + 20 ? 26 : g.y2 < g.y1 - 20 ? -26 : 0) }}
+                      style={{ left: g.px, top: g.py }}
                     >
                       <MousePointer2 className="mr-1 inline size-3 fill-foreground" />
                       {edge.action}

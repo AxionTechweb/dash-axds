@@ -1,8 +1,8 @@
 "use client";
 
-import { ImagePlus, Loader2, Plus, Rocket, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ImagePlus, Loader2, Plus, Rocket, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -25,11 +25,176 @@ import {
 } from "./actions";
 
 type Option = { id: string; name: string };
-type PageOption = Option & { instagram: { id: string; username: string | null } | null };
+type PageOption = Option & {
+  picture: string | null;
+  instagram: { id: string; username: string | null } | null;
+};
 type CampaignOption = { id: string; name: string; status: string; dailyBudget: number | null };
 
 const SELECT_CLASS =
   "h-10 w-full rounded-xl border border-border bg-[hsl(var(--foreground)/0.02)] px-3 text-sm focus-visible:border-[hsl(var(--primary)/0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30";
+
+/** Foto da página (ou a inicial, se a Meta não mandou foto). */
+function PageAvatar({ page }: { page: PageOption }) {
+  if (page.picture) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- URL do CDN da Meta, assinada e temporária
+      <img
+        src={page.picture}
+        alt=""
+        width={24}
+        height={24}
+        referrerPolicy="no-referrer"
+        className="size-6 shrink-0 rounded-full border border-border object-cover"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-[hsl(var(--foreground)/0.06)] text-[11px] font-medium uppercase"
+    >
+      {page.name.trim().charAt(0) || "?"}
+    </span>
+  );
+}
+
+/**
+ * Escolha da Página do Facebook com a foto de cada uma (exigência da Meta: a
+ * página que vai assinar o anúncio aparece com nome e foto). Um <select> nativo
+ * não mostra imagem, então é um listbox próprio com teclado (setas, Enter, Esc).
+ */
+function PagePicker({
+  id,
+  name,
+  pages,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  pages: PageOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const selected = pages.find((p) => p.id === value) ?? null;
+  const listId = `${id}-list`;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${highlight}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [open, highlight]);
+
+  const openList = () => {
+    const index = pages.findIndex((p) => p.id === value);
+    setHighlight(index >= 0 ? index : 0);
+    setOpen(true);
+  };
+  const choose = (page: PageOption) => {
+    onChange(page.id);
+    setOpen(false);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      setOpen(false);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlight((h) => Math.min(pages.length - 1, h + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlight((h) => Math.max(0, h - 1));
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      const page = pages[highlight];
+      if (page) choose(page);
+    }
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <input type="hidden" name={name} value={value} />
+      <button
+        id={id}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open && pages[highlight] ? `${id}-opt-${pages[highlight].id}` : undefined}
+        disabled={pages.length === 0}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={onKeyDown}
+        className={`${SELECT_CLASS} flex items-center gap-2 text-left disabled:opacity-50`}
+      >
+        {selected ? (
+          <>
+            <PageAvatar page={selected} />
+            <span className="min-w-0 flex-1 truncate">{selected.name}</span>
+          </>
+        ) : (
+          <span className="flex-1 text-muted-foreground">
+            {pages.length === 0 ? "Nenhuma página nesta conta" : "Escolha…"}
+          </span>
+        )}
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </button>
+      {open ? (
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-labelledby={id}
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-border bg-background p-1 shadow-lg"
+        >
+          {pages.map((page, index) => {
+            const isSelected = page.id === value;
+            return (
+              <li
+                key={page.id}
+                id={`${id}-opt-${page.id}`}
+                data-index={index}
+                role="option"
+                aria-selected={isSelected}
+                onPointerEnter={() => setHighlight(index)}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => choose(page)}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm ${
+                  index === highlight ? "bg-[hsl(var(--primary)/0.12)]" : ""
+                }`}
+              >
+                <PageAvatar page={page} />
+                <span className="min-w-0 flex-1 truncate">{page.name}</span>
+                {isSelected ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function Result({ state }: { state: CreateState }) {
   if (state.error) {
@@ -200,6 +365,11 @@ function CreateCampaignFormInner({
     event.preventDefault();
     setUploadError(null);
     const form = new FormData(event.currentTarget);
+    if (!pageId) {
+      setUploadError("Escolha a página do Facebook.");
+      document.getElementById("c-page")?.focus();
+      return;
+    }
 
     for (const [index, c] of creatives.entries()) {
       if (c.format === "single" && !c.file) {
@@ -325,21 +495,7 @@ function CreateCampaignFormInner({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="c-page">Página do Facebook</Label>
-          <select
-            id="c-page"
-            name="pageId"
-            className={SELECT_CLASS}
-            required
-            value={pageId}
-            onChange={(event) => setPageId(event.target.value)}
-          >
-            <option value="">Escolha…</option>
-            {pages.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <PagePicker id="c-page" name="pageId" pages={pages} value={pageId} onChange={setPageId} />
         </div>
 
         {needsPixel ? (
