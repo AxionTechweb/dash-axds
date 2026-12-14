@@ -2,7 +2,7 @@ import "server-only";
 
 import { getDb } from "@/lib/db/client";
 
-import { EMPTY_FUNNEL, normalizeUrl, parseFunnelData, type FunnelData, type FunnelStats } from "./model";
+import { EMPTY_FUNNEL, addPageStat, normalizeUrl, parseFunnelData, type FunnelData, type FunnelStats } from "./model";
 
 /** Funis da oferta (migration 0012). Toda leitura/escrita filtra pela área. */
 
@@ -104,9 +104,13 @@ export async function getFunnelStats(
     db
       .prepare(
         `SELECT CASE WHEN instr(page_url, '?') > 0 THEN substr(page_url, 1, instr(page_url, '?') - 1) ELSE page_url END AS url,
-                count(DISTINCT user_id) AS visitors
+                count(DISTINCT CASE WHEN event_name = 'page_view' THEN user_id END) AS visitors,
+                sum(CASE WHEN event_name = 'page_view' THEN 1 ELSE 0 END) AS pageviews,
+                count(DISTINCT CASE WHEN event_name = 'initiate_checkout' THEN user_id END) AS ic,
+                count(DISTINCT CASE WHEN event_name = 'whatsapp_click' THEN user_id END) AS wa
            FROM events_log
-          WHERE area_id = ? AND event_name = 'page_view' AND page_url IS NOT NULL AND created_at >= ? AND created_at <= ?
+          WHERE area_id = ? AND event_name IN ('page_view', 'initiate_checkout', 'whatsapp_click')
+            AND page_url IS NOT NULL AND created_at >= ? AND created_at <= ?
           GROUP BY url ORDER BY visitors DESC LIMIT 300`,
       )
       .bind(areaId, f, t)
@@ -120,13 +124,19 @@ export async function getFunnelStats(
   // A mesma página com e sem barra/www/âncora soma (aproximação: um visitante
   // que abriu as duas variantes conta duas vezes, raro na prática).
   const pageMap: FunnelStats["pages"] = {};
-  for (const r of (pages.results ?? []) as { url: string; visitors: number }[]) {
+  for (const r of (pages.results ?? []) as { url: string; visitors: number; pageviews: number; ic: number; wa: number }[]) {
     const key = normalizeUrl(r.url.split("#")[0]);
-    if (key) pageMap[key] = (pageMap[key] ?? 0) + Number(r.visitors);
+    if (!key) continue;
+    pageMap[key] = addPageStat(pageMap[key], {
+      visitors: Number(r.visitors) || 0,
+      pageviews: Number(r.pageviews) || 0,
+      ic: Number(r.ic) || 0,
+      wa: Number(r.wa) || 0,
+    });
   }
   return {
     stats: { products, pages: pageMap },
     productNames: ((names.results ?? []) as { produto: string }[]).map((r) => r.produto),
-    pageUrls: Object.keys(pageMap).sort((a, b) => pageMap[b] - pageMap[a]).slice(0, 100),
+    pageUrls: Object.keys(pageMap).sort((a, b) => pageMap[b].visitors - pageMap[a].visitors).slice(0, 100),
   };
 }

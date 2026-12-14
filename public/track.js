@@ -610,6 +610,16 @@
   }
 
   var checkoutSent = false;
+  var whatsappSent = false;
+
+  function isWhatsAppLink(anchor) {
+    try {
+      var url = new URL(anchor.href, location.href);
+      return isWhatsApp(url.hostname) || url.protocol === "whatsapp:";
+    } catch (e) {
+      return false;
+    }
+  }
 
   // Rede de segurança: decora no clique (captura) e marca o initiate_checkout.
   document.addEventListener(
@@ -625,6 +635,12 @@
       if ((decorated || isCheckoutLink(anchor)) && !checkoutSent) {
         checkoutSent = true;
         track("initiate_checkout");
+      }
+      // Clique num link de WhatsApp (ex.: botão da página de obrigado): um por
+      // carregamento. Só para o painel (Funil da oferta) — não vai para a Meta.
+      if (!whatsappSent && isWhatsAppLink(anchor)) {
+        whatsappSent = true;
+        track("whatsapp_click");
       }
     },
     true

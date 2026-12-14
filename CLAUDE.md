@@ -378,6 +378,10 @@ a da conta PayT.
   de tamanho). Editor próprio (HTML + SVG, sem biblioteca de diagrama) em `src/app/(panel)/funil/funnel-editor.tsx`.
 - Números NUNCA são copiados para o JSON: calculados na hora (`getFunnelStats`) a partir de `purchases` aprovadas
   por `produto` e visitantes únicos de `events_log` por página (`normalizeUrl`), no período do seletor global.
+- Bloco com URL mostra, da página (track.js): Page View (carregamentos + únicos), IC (visitantes únicos com
+  `initiate_checkout` NAQUELA página) e WhatsApp (únicos com `whatsapp_click`, que o `track.js` manda 1x por
+  carregamento ao clicar em link wa.me/api.whatsapp.com). `whatsapp_click` fica só no painel: não está no
+  `WEB_EVENT_MAP`, então não vai para a API de Conversões.
 - Taxa do bloco = valor ÷ soma dos blocos que apontam para ele; seta com ação "recusou" usa como base quem chegou ao
   bloco anterior menos quem comprou nele. Placar "quanto o lead já gastou" = soma dos blocos marcados (`inTotal`).
 

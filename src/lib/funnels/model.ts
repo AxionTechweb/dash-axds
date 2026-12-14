@@ -119,16 +119,43 @@ export function normalizeUrl(url: string): string | null {
 }
 
 export type ProductStat = { produto: string; sales: number; revenue: number };
+/** Números de uma página (track.js), somados entre as variantes da mesma URL normalizada. */
+export type PageStat = {
+  /** visitantes únicos com page_view */
+  visitors: number;
+  /** page_views (carregamentos) */
+  pageviews: number;
+  /** visitantes únicos que clicaram para o checkout NESTA página (initiate_checkout) */
+  ic: number;
+  /** visitantes únicos que clicaram num link de WhatsApp NESTA página (whatsapp_click) */
+  wa: number;
+};
+
+export const EMPTY_PAGE_STAT: PageStat = { visitors: 0, pageviews: 0, ic: 0, wa: 0 };
+
 export type FunnelStats = {
   products: Record<string, { sales: number; revenue: number }>;
-  /** visitantes únicos por página normalizada (normalizeUrl) */
-  pages: Record<string, number>;
+  /** por página normalizada (normalizeUrl) */
+  pages: Record<string, PageStat>;
 };
+
+/** Soma duas leituras da mesma página (variantes com/sem barra, www...). */
+export function addPageStat(a: PageStat | undefined, b: PageStat): PageStat {
+  const x = a ?? EMPTY_PAGE_STAT;
+  return {
+    visitors: x.visitors + b.visitors,
+    pageviews: x.pageviews + b.pageviews,
+    ic: x.ic + b.ic,
+    wa: x.wa + b.wa,
+  };
+}
 
 export type NodeMetric = {
   kind: "sales" | "visitors";
   value: number;
   revenue: number;
+  /** números da página ligada ao bloco (com URL), mesmo quando o bloco mede vendas */
+  page: PageStat | null;
   /** taxa sobre o(s) bloco(s) que chegam neste, quando eles têm número */
   rate: number | null;
   rateFrom: string | null;
@@ -141,6 +168,8 @@ export type NodeMetric = {
 export function nodeMetrics(data: FunnelData, stats: FunnelStats): Record<string, NodeMetric> {
   const base: Record<string, Omit<NodeMetric, "rate" | "rateFrom">> = {};
   for (const n of data.nodes) {
+    const urlKey = n.url ? normalizeUrl(n.url) : null;
+    const page = urlKey ? (stats.pages[urlKey] ?? EMPTY_PAGE_STAT) : null;
     if (n.products.length) {
       let sales = 0;
       let revenue = 0;
@@ -148,10 +177,9 @@ export function nodeMetrics(data: FunnelData, stats: FunnelStats): Record<string
         sales += stats.products[p]?.sales ?? 0;
         revenue += stats.products[p]?.revenue ?? 0;
       }
-      base[n.id] = { kind: "sales", value: sales, revenue };
+      base[n.id] = { kind: "sales", value: sales, revenue, page };
     } else if (n.url) {
-      const key = normalizeUrl(n.url);
-      base[n.id] = { kind: "visitors", value: key ? (stats.pages[key] ?? 0) : 0, revenue: 0 };
+      base[n.id] = { kind: "visitors", value: page?.visitors ?? 0, revenue: 0, page };
     }
   }
   // Quem chegou a um bloco = soma dos blocos com número que apontam para ele.

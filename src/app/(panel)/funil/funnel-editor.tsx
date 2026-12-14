@@ -21,7 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import {
   EDGE_ACTIONS,
@@ -35,6 +35,7 @@ import {
   type FunnelNode,
   type FunnelStats,
   type NodeMetric,
+  type PageStat,
   type NodeType,
 } from "@/lib/funnels/model";
 import { cn } from "@/lib/utils";
@@ -168,6 +169,40 @@ function Mock({ node }: { node: FunnelNode }) {
 
 /* ---------- bloco ---------- */
 
+const pct = (part: number, whole: number) =>
+  whole > 0 ? `${(Math.round((part / whole) * 1000) / 10).toLocaleString("pt-BR")}%` : "—";
+
+/** Tipos de bloco onde o clique para o checkout (IC) e o do WhatsApp sempre aparecem, mesmo zerados. */
+const SHOWS_IC: FunnelNode["type"][] = ["pagina", "popup", "checkout", "upsell", "downsell", "formulario", "lancamento"];
+const SHOWS_WA: FunnelNode["type"][] = ["obrigado", "whatsapp", "grupo", "membros"];
+
+/** Page View, IC e WhatsApp da página ligada ao bloco (track.js). */
+function PageStats({ node, page, compact }: { node: FunnelNode; page: PageStat; compact?: boolean }) {
+  const rows: { label: string; value: number; hint?: string }[] = [
+    { label: "Page View", value: page.pageviews, hint: `${page.visitors.toLocaleString("pt-BR")} únicos` },
+  ];
+  if (page.ic > 0 || SHOWS_IC.includes(node.type)) {
+    rows.push({ label: "IC", value: page.ic, hint: `${pct(page.ic, page.visitors)} dos visitantes` });
+  }
+  if (page.wa > 0 || SHOWS_WA.includes(node.type)) {
+    rows.push({ label: "WhatsApp", value: page.wa, hint: `${pct(page.wa, page.visitors)} dos visitantes` });
+  }
+  return (
+    <dl className={cn("grid gap-x-2 gap-y-0.5", compact ? "grid-cols-[auto_1fr]" : "grid-cols-[auto_auto_1fr] text-xs")}>
+      {rows.map((r) => (
+        <Fragment key={r.label}>
+          <dt className="text-muted-foreground">{r.label}</dt>
+          <dd className="text-right font-medium tabular-nums text-foreground">
+            {r.value.toLocaleString("pt-BR")}
+            {compact && r.hint ? <span className="ml-1 font-normal text-muted-foreground">· {r.hint}</span> : null}
+          </dd>
+          {!compact ? <dd className="text-muted-foreground">{r.hint}</dd> : null}
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 function NodeCard({
   node,
   metric,
@@ -244,6 +279,15 @@ function NodeCard({
                 <p className="truncate text-muted-foreground" title={`sobre ${metric.rateFrom}`}>
                   {metric.rate.toLocaleString("pt-BR")}% de {metric.rateFrom}
                 </p>
+              ) : null}
+              {metric.page && metric.kind === "sales" ? (
+                <div className="mt-1.5 border-t border-foreground/5 pt-1.5">
+                  <PageStats node={node} page={metric.page} compact />
+                </div>
+              ) : metric.page ? (
+                <div className="mt-1.5">
+                  <PageStats node={node} page={metric.page} compact />
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -404,8 +448,9 @@ function NodePanel({
       <div className="space-y-2 border-t border-border pt-4">
         <p className="micro-label">Números reais</p>
         <p className="text-[11px] text-muted-foreground/70">
-          Ligue o bloco aos produtos do checkout (vendas aprovadas no período) ou a uma página do track.js (visitantes
-          únicos). Com produtos marcados, a página é ignorada.
+          Ligue o bloco aos produtos do checkout (vendas aprovadas no período) e/ou a uma página com o track.js.
+          A página mostra Page View, IC (clique para o checkout nela) e cliques no WhatsApp. Com produtos marcados,
+          o número principal do bloco é o de vendas.
         </p>
         {metric ? (
           <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-foreground">
@@ -413,6 +458,11 @@ function NodePanel({
             {metric.kind === "sales" ? ` · ${money(metric.revenue)}` : ""}
             {metric.rate !== null ? ` · ${metric.rate.toLocaleString("pt-BR")}% de ${metric.rateFrom}` : ""}
           </p>
+        ) : null}
+        {metric?.page ? (
+          <div className="rounded-lg border border-border px-3 py-2">
+            <PageStats node={node} page={metric.page} />
+          </div>
         ) : null}
         <input
           value={query}
