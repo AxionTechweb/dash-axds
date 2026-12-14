@@ -52,6 +52,50 @@ export const dynamic = "force-dynamic";
  * Confere a prova de autenticidade conforme o modo declarado pela plataforma.
  * Todas as comparações são em tempo constante.
  */
+/** HMAC-SHA256 de "<timestamp>.<corpo bruto>", assinatura "<prefixo><hex>" (ex.: Cakto "v1="). */
+function verifyTimestampedHmac(
+  cfg: NonNullable<CheckoutPlatform["auth"]["timestampedHmac"]>,
+  secret: string,
+  request: Request,
+  rawBody: string,
+): boolean {
+  const signature = request.headers.get(cfg.signatureHeader);
+  const timestamp = request.headers.get(cfg.timestampHeader);
+  if (!signature || !timestamp) return false;
+  const provided = signature
+    .split(",")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(cfg.prefix))
+    ?.slice(cfg.prefix.length)
+    .toLowerCase();
+  if (!provided) return false;
+  const digest = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+  return safeEqual(digest, provided);
+}
+
+/**
+ * Diagnóstico de falha SEM valores: se o campo de segredo veio no corpo e o
+ * tamanho dele contra o do segredo salvo, e se veio header de assinatura.
+ */
+function authDiagnostics(platform: CheckoutPlatform, secret: string, request: Request, payload: unknown): string {
+  const parts: string[] = [];
+  if (platform.auth.mode === "body-token") {
+    const provided = firstString(payload, platform.auth.bodyPaths ?? []);
+    parts.push(
+      provided
+        ? `campo do corpo presente (${provided.length} caracteres; salvo no painel: ${secret.length})`
+        : "campo do corpo AUSENTE",
+    );
+  }
+  const ts = platform.auth.timestampedHmac;
+  if (ts) {
+    parts.push(
+      `assinatura ${request.headers.get(ts.signatureHeader) ? "presente" : "ausente"}, timestamp ${request.headers.get(ts.timestampHeader) ? "presente" : "ausente"}`,
+    );
+  }
+  return parts.join("; ");
+}
+
 function authenticate(
   platform: CheckoutPlatform,
   secret: string,
@@ -61,6 +105,10 @@ function authenticate(
   payload: unknown,
 ): boolean {
   const { auth } = platform;
+
+  if (auth.timestampedHmac && verifyTimestampedHmac(auth.timestampedHmac, secret, request, rawBody)) {
+    return true;
+  }
 
   if (auth.mode === "header-token") {
     return (auth.headers ?? []).some((name) => {
@@ -377,7 +425,7 @@ export async function POST(
      */
     if (!platform.confirmed) {
       console.warn(
-        `[webhook/${platform.id}] autenticação falhou. Headers recebidos: ${[...request.headers.keys()].join(", ")}`,
+        `[webhook/${platform.id}] autenticação falhou. Headers recebidos: ${[...request.headers.keys()].join(", ")}. ${authDiagnostics(platform, area.secret, request, payload)}`,
       );
     }
     return json({ error: "invalid_signature" }, 401);

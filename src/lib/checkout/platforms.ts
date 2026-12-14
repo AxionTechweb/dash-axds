@@ -49,6 +49,11 @@ export type PlatformAuth = {
   bodyPaths?: string[];
   /** Algoritmos aceitos para HMAC, na ordem de tentativa. */
   algorithms?: ("sha256" | "sha1")[];
+  /**
+   * Alternativa aceita ALÉM do modo principal: HMAC-SHA256 de "<timestamp>.<corpo bruto>"
+   * com o mesmo segredo, assinatura num header com prefixo (ex.: Cakto, "v1=<hex>").
+   */
+  timestampedHmac?: { signatureHeader: string; timestampHeader: string; prefix: string };
 };
 
 /** Caminhos candidatos de cada campo, tentados em ordem. */
@@ -537,7 +542,11 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
     // gerado ao criar o webhook) vem em TODA entrega. O header X-Cakto-Signature
     // traz "v1=<hmac-sha256 de timestamp.corpo>", não o segredo — compará-lo com o
     // segredo cru dava 401 em toda venda.
-    auth: { mode: "body-token", bodyPaths: ["secret"] },
+    auth: {
+      mode: "body-token",
+      bodyPaths: ["secret"],
+      timestampedHmac: { signatureHeader: "x-cakto-signature", timestampHeader: "x-cakto-timestamp", prefix: "v1=" },
+    },
     secretLabel: "Segredo do webhook",
     secretHint: "Integrações → Webhooks (o secret do webhook)",
     steps: [
