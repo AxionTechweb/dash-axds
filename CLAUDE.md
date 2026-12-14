@@ -153,8 +153,9 @@ andar juntos**.
 
 **Confirmadas com payload real** (`confirmed: true`): `hotmart`, `kiwify`, `kirvano`,
 `perfectpay`. **Parciais** (`confirmed: false`, estrutura conhecida mas com um ponto em
-aberto): `ticto` (ad_id não visto num payload com anúncio), `cakto` (exemplo era uma
-lista de API, envelope do webhook incerto), `greenn` (header de auth não verificado),
+aberto): `ticto` (ad_id não visto num payload com anúncio), `cakto` (envelope `{secret, event, data}` e
+secret no CORPO conferidos na doc oficial em 2026-12; falta uma venda real — antes lia o header
+`X-Cakto-Signature`, que é HMAC, e dava 401 em tudo), `greenn` (header de auth não verificado),
 `payt` (payload real recebido e auth confirmada pela doc oficial — `integration_key` no
 corpo —, mas só o status `paid` foi observado; os demais status vêm da documentação, não
 de um payload, e a autenticação ainda não foi testada por um webhook de verdade nesta
@@ -270,7 +271,7 @@ migra os dados e remove as colunas.
 ### `confirmed` — o campo mais importante do registro
 `confirmed: true` em **hotmart, kiwify, kirvano, perfectpay** (verificadas contra payload
 real). `false` em **ticto, cakto, greenn, payt** — estrutura conhecida, mas com um ponto
-em aberto (ad_id sem exemplo com anúncio / envelope do webhook / header de auth / status
+em aberto (ad_id sem exemplo com anúncio / venda real da Cakto / header de auth / status
 além de `paid` não observados). A UI avisa isso em cada uma. Quando a autenticação falha
 numa plataforma não confirmada, a rota registra no log os **nomes** dos headers
 recebidos (nunca os valores) para revelar qual delas a plataforma realmente usa — mas a
