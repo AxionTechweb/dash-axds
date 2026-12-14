@@ -1,15 +1,21 @@
 import Link from "next/link";
 
 import { Brand } from "@/components/brand";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import type { Branding } from "@/lib/branding";
+import type { Dict, Locale } from "@/lib/i18n/dict";
 
 /** Moldura das páginas públicas do checkout (mesmo visual do login). */
 export function CheckoutShell({
   branding,
   children,
   wide = false,
+  locale,
+  t,
 }: {
   branding: Branding;
+  locale: Locale;
+  t: Dict;
   children: React.ReactNode;
   wide?: boolean;
 }) {
@@ -24,17 +30,20 @@ export function CheckoutShell({
           <Brand branding={branding} imgClassName="h-9 w-auto" />
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[hsl(var(--foreground)/0.04)] px-3 py-1">
             <span className="status-dot" />
-            <span className="micro-label">Checkout</span>
+            <span className="micro-label">{t.checkout.badge}</span>
           </div>
         </div>
         {children}
         <div className="hairline-fade mx-auto mt-8 w-2/3" />
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          Pagamento processado pelo Asaas ·{" "}
+          {t.checkout.poweredBy} ·{" "}
           <Link href="/privacidade" className="hover:text-foreground">
-            Política de Privacidade
+            {t.common.privacyPolicy}
           </Link>
         </p>
+        <div className="mt-4 flex justify-center">
+          <LanguageSwitcher locale={locale} label={t.common.language} />
+        </div>
       </div>
     </main>
   );

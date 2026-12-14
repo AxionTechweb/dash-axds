@@ -2,14 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Brand } from "@/components/brand";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { getBranding } from "@/lib/branding";
+import { getDict } from "@/lib/i18n/server";
 
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Entrar" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getDict();
+  return { title: t.login.title };
+}
 
 export default async function LoginPage() {
-  const branding = await getBranding();
+  const [branding, { locale, t }] = await Promise.all([getBranding(), getDict()]);
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-6">
@@ -24,29 +29,32 @@ export default async function LoginPage() {
           <Brand branding={branding} imgClassName="h-9 w-auto" />
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[hsl(var(--foreground)/0.04)] px-3 py-1">
             <span className="status-dot" />
-            <span className="micro-label">Acesso restrito</span>
+            <span className="micro-label">{t.login.restricted}</span>
           </div>
         </div>
 
         <div className="glass p-6">
-          <LoginForm />
+          <LoginForm t={{ ...t.common, ...t.login }} />
         </div>
 
         {/* Linha decorativa que some nas pontas */}
         <div className="hairline-fade mx-auto mt-8 w-2/3" />
 
         <p className="micro-label mt-4 text-center">
-          Cadastro público desativado
+          {t.login.signupDisabled}
         </p>
         <p className="mt-3 text-center text-xs text-muted-foreground">
           <Link href="/docs" className="hover:text-foreground">
-            Documentação
+            {t.common.docs}
           </Link>
           {" · "}
           <Link href="/privacidade" className="hover:text-foreground">
-            Política de Privacidade
+            {t.common.privacyPolicy}
           </Link>
         </p>
+        <div className="mt-4 flex justify-center">
+          <LanguageSwitcher locale={locale} label={t.common.language} />
+        </div>
       </div>
     </main>
   );

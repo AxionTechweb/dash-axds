@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 
 import { Brand } from "@/components/brand";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { getBranding } from "@/lib/branding";
+import { getDict } from "@/lib/i18n/server";
 
 import { ForgotPasswordForm } from "./forgot-password-form";
 
-export const metadata: Metadata = { title: "Esqueci minha senha" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getDict();
+  return { title: t.forgot.title };
+}
 
 export default async function ForgotPasswordPage() {
-  const branding = await getBranding();
+  const [branding, { locale, t }] = await Promise.all([getBranding(), getDict()]);
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-6">
@@ -22,17 +27,19 @@ export default async function ForgotPasswordPage() {
           <Brand branding={branding} imgClassName="h-9 w-auto" />
           <div>
             <h1 className="text-base font-semibold tracking-tight">
-              Redefinir senha
+              {t.forgot.heading}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Informe seu e-mail e mandamos um link pra você escolher uma senha
-              nova.
+              {t.forgot.intro}
             </p>
           </div>
         </div>
 
         <div className="glass p-6">
-          <ForgotPasswordForm />
+          <ForgotPasswordForm t={{ ...t.common, ...t.forgot }} />
+        </div>
+        <div className="mt-6 flex justify-center">
+          <LanguageSwitcher locale={locale} label={t.common.language} />
         </div>
       </div>
     </main>

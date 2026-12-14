@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 
+import { HTML_LANG } from "@/lib/i18n/dict";
+import { getLocale } from "@/lib/i18n/server";
 import { getBranding } from "@/lib/branding";
 
 import "./globals.css";
@@ -54,7 +56,7 @@ if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const branding = await getBranding();
+  const [branding, locale] = await Promise.all([getBranding(), getLocale()]);
 
   // Override opcional da cor primária pelo painel (formato HSL "142 76% 58%").
   const primaryOverride = branding.primary_color_override
@@ -63,7 +65,7 @@ export default async function RootLayout({
 
   return (
     <html
-      lang="pt-BR"
+      lang={HTML_LANG[locale]}
       data-theme="dark"
       style={primaryOverride}
       className={`${manrope.variable} h-full`}

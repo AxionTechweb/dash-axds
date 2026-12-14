@@ -6,9 +6,11 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
+import type { Dict } from "@/lib/i18n/dict";
+
 import { updatePassword, type ResetPasswordState } from "./actions";
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ t }: { t: Dict["reset"] }) {
   const [state, formAction, pending] = useActionState<ResetPasswordState, FormData>(
     updatePassword,
     {},
@@ -17,7 +19,7 @@ export function ResetPasswordForm() {
   return (
     <form action={formAction} className="space-y-4">
       <div>
-        <Label htmlFor="password">Nova senha</Label>
+        <Label htmlFor="password">{t.password}</Label>
         <Input
           id="password"
           name="password"
@@ -30,7 +32,7 @@ export function ResetPasswordForm() {
       </div>
 
       <div>
-        <Label htmlFor="confirmPassword">Confirmar nova senha</Label>
+        <Label htmlFor="confirmPassword">{t.confirm}</Label>
         <Input
           id="confirmPassword"
           name="confirmPassword"
@@ -59,7 +61,7 @@ export function ResetPasswordForm() {
         className="w-full justify-center"
       >
         <KeyRound className="size-4" />
-        {pending ? "Salvando..." : "Salvar nova senha"}
+        {pending ? t.submitting : t.submit}
       </Button>
     </form>
   );

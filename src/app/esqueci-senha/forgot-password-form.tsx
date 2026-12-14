@@ -7,9 +7,11 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
+import type { Dict } from "@/lib/i18n/dict";
+
 import { requestPasswordReset, type ForgotPasswordState } from "./actions";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ t }: { t: Dict["common"] & Dict["forgot"] }) {
   const [state, formAction, pending] = useActionState<ForgotPasswordState, FormData>(
     requestPasswordReset,
     {},
@@ -26,7 +28,7 @@ export function ForgotPasswordForm() {
           href="/login"
           className="text-xs text-muted-foreground hover:text-primary hover:underline"
         >
-          Voltar para o login
+          {t.backToLogin}
         </Link>
       </div>
     );
@@ -35,14 +37,14 @@ export function ForgotPasswordForm() {
   return (
     <form action={formAction} className="space-y-4">
       <div>
-        <Label htmlFor="email">E-mail</Label>
+        <Label htmlFor="email">{t.email}</Label>
         <Input
           id="email"
           name="email"
           type="email"
           autoComplete="email"
           required
-          placeholder="voce@exemplo.com"
+          placeholder={t.emailPlaceholder}
         />
       </div>
 
@@ -63,12 +65,12 @@ export function ForgotPasswordForm() {
         className="w-full justify-center"
       >
         <Mail className="size-4" />
-        {pending ? "Enviando..." : "Enviar link de redefinição"}
+        {pending ? t.submitting : t.submit}
       </Button>
 
       <p className="text-center text-xs text-muted-foreground">
         <Link href="/login" className="hover:text-primary hover:underline">
-          Voltar para o login
+          {t.backToLogin}
         </Link>
       </p>
     </form>

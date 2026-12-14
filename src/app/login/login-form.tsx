@@ -7,9 +7,11 @@ import { useActionState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
+import type { Dict } from "@/lib/i18n/dict";
+
 import { signIn, type LoginState } from "./actions";
 
-export function LoginForm() {
+export function LoginForm({ t }: { t: Dict["common"] & Dict["login"] }) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
     signIn,
     {},
@@ -26,25 +28,25 @@ export function LoginForm() {
   return (
     <form action={formAction} className="space-y-4">
       <div>
-        <Label htmlFor="email">E-mail</Label>
+        <Label htmlFor="email">{t.email}</Label>
         <Input
           id="email"
           name="email"
           type="email"
           autoComplete="email"
           required
-          placeholder="voce@exemplo.com"
+          placeholder={t.emailPlaceholder}
         />
       </div>
 
       <div>
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="password">Senha</Label>
+          <Label htmlFor="password">{t.password}</Label>
           <Link
             href="/esqueci-senha"
             className="text-xs text-muted-foreground hover:text-primary hover:underline"
           >
-            Esqueceu a senha?
+            {t.forgot}
           </Link>
         </div>
         <Input
@@ -74,7 +76,7 @@ export function LoginForm() {
         className="w-full justify-center"
       >
         <LogIn className="size-4" />
-        {pending ? "Entrando..." : "Entrar"}
+        {pending ? t.submitting : t.submit}
       </Button>
     </form>
   );

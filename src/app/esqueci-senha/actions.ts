@@ -4,13 +4,11 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { authAttemptAllowed, logAuthEvent } from "@/lib/auth-guard";
+import { getDict } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type ForgotPasswordState = { error?: string; ok?: string };
 
-const ForgotPasswordSchema = z.object({
-  email: z.email("E-mail inválido."),
-});
 
 /**
  * Base pública da instância para o link do e-mail. NUNCA vem dos headers da
@@ -40,12 +38,14 @@ export async function requestPasswordReset(
   _prev: ForgotPasswordState,
   formData: FormData,
 ): Promise<ForgotPasswordState> {
+  const { t } = await getDict();
+  const ForgotPasswordSchema = z.object({ email: z.email(t.common.invalidEmail) });
   const parsed = ForgotPasswordSchema.safeParse({
     email: String(formData.get("email") ?? "").trim(),
   });
 
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+    return { error: parsed.error.issues[0]?.message ?? t.common.invalidData };
   }
 
   // Passou do limite: responde igual (não revela nada) e simplesmente não envia.
@@ -60,6 +60,6 @@ export async function requestPasswordReset(
   }
 
   return {
-    ok: "Se esse e-mail tiver uma conta, enviamos um link para redefinir a senha.",
+    ok: t.forgot.sent,
   };
 }

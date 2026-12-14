@@ -1,0 +1,250 @@
+/**
+ * Textos das páginas públicas (login, senha, checkout) em PT, ES e EN.
+ * O painel logado continua em português por enquanto.
+ */
+export const LOCALES = ["pt", "es", "en"] as const;
+export type Locale = (typeof LOCALES)[number];
+export const DEFAULT_LOCALE: Locale = "pt";
+export const LOCALE_COOKIE = "lang";
+
+export const HTML_LANG: Record<Locale, string> = { pt: "pt-BR", es: "es", en: "en" };
+export const LOCALE_LABEL: Record<Locale, string> = { pt: "PT", es: "ES", en: "EN" };
+export const LOCALE_NAME: Record<Locale, string> = {
+  pt: "Português",
+  es: "Español",
+  en: "English",
+};
+
+export function isLocale(v: unknown): v is Locale {
+  return typeof v === "string" && (LOCALES as readonly string[]).includes(v);
+}
+
+const pt = {
+  common: {
+    email: "E-mail",
+    emailPlaceholder: "voce@exemplo.com",
+    invalidEmail: "E-mail inválido.",
+    invalidData: "Dados inválidos.",
+    privacyPolicy: "Política de Privacidade",
+    docs: "Documentação",
+    backToLogin: "Voltar para o login",
+    language: "Idioma",
+  },
+  login: {
+    title: "Entrar",
+    restricted: "Acesso restrito",
+    signupDisabled: "Cadastro público desativado",
+    password: "Senha",
+    forgot: "Esqueceu a senha?",
+    submit: "Entrar",
+    submitting: "Entrando...",
+    passwordRequired: "Informe a senha.",
+    tooMany: "Muitas tentativas. Aguarde 15 minutos e tente de novo.",
+    wrong: "E-mail ou senha incorretos.",
+  },
+  forgot: {
+    title: "Esqueci minha senha",
+    heading: "Redefinir senha",
+    intro: "Informe seu e-mail e mandamos um link pra você escolher uma senha nova.",
+    submit: "Enviar link de redefinição",
+    submitting: "Enviando...",
+    sent: "Se esse e-mail tiver uma conta, enviamos um link para redefinir a senha.",
+  },
+  reset: {
+    title: "Nova senha",
+    heading: "Escolha uma senha nova",
+    account: "Conta",
+    expired:
+      "Esse link expirou ou já foi usado. Peça um novo em \"Esqueceu a senha?\", na tela de login.",
+    newLink: "Pedir novo link",
+    password: "Nova senha",
+    confirm: "Confirmar nova senha",
+    submit: "Salvar nova senha",
+    submitting: "Salvando...",
+    min8: "A senha precisa ter ao menos 8 caracteres.",
+    mismatch: "As senhas não coincidem.",
+    linkInvalid: "Link expirado ou inválido. Peça um novo link em \"Esqueceu a senha?\".",
+    failed: "Não foi possível atualizar a senha:",
+  },
+  checkout: {
+    title: "Checkout",
+    badge: "Checkout",
+    poweredBy: "Pagamento processado pelo Asaas",
+    noProducts: "Nenhum produto disponível no momento.",
+    buy: "Comprar →",
+    fullName: "Nome completo",
+    whatsapp: "WhatsApp",
+    phonePlaceholder: "(11) 99999-9999",
+    document: "CPF ou CNPJ",
+    paymentMethod: "Forma de pagamento",
+    card: "Cartão de crédito",
+    pix: "Pix",
+    agreePrefix: "Concordo com a",
+    submit: "Ir para o pagamento",
+    submitting: "Gerando...",
+    opening: "Abrindo o pagamento...",
+    tooMany: "Muitas tentativas. Espere alguns minutos e tente de novo.",
+    nameRequired: "Informe seu nome completo.",
+    documentInvalid: "CPF ou CNPJ inválido.",
+    phoneInvalid: "Telefone com DDD.",
+    acceptRequired: "Aceite a política de privacidade para continuar.",
+    checkData: "Confira os dados.",
+    unavailable: "Produto indisponível.",
+    failed: "Não deu certo. Tente de novo.",
+  },
+};
+
+export type Dict = typeof pt;
+
+const es: Dict = {
+  common: {
+    email: "Correo electrónico",
+    emailPlaceholder: "tu@ejemplo.com",
+    invalidEmail: "Correo electrónico no válido.",
+    invalidData: "Datos no válidos.",
+    privacyPolicy: "Política de Privacidad",
+    docs: "Documentación",
+    backToLogin: "Volver al inicio de sesión",
+    language: "Idioma",
+  },
+  login: {
+    title: "Iniciar sesión",
+    restricted: "Acceso restringido",
+    signupDisabled: "Registro público desactivado",
+    password: "Contraseña",
+    forgot: "¿Olvidaste tu contraseña?",
+    submit: "Entrar",
+    submitting: "Entrando...",
+    passwordRequired: "Ingresa la contraseña.",
+    tooMany: "Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.",
+    wrong: "Correo o contraseña incorrectos.",
+  },
+  forgot: {
+    title: "Olvidé mi contraseña",
+    heading: "Restablecer contraseña",
+    intro: "Ingresa tu correo y te enviaremos un enlace para elegir una contraseña nueva.",
+    submit: "Enviar enlace de restablecimiento",
+    submitting: "Enviando...",
+    sent: "Si ese correo tiene una cuenta, enviamos un enlace para restablecer la contraseña.",
+  },
+  reset: {
+    title: "Nueva contraseña",
+    heading: "Elige una contraseña nueva",
+    account: "Cuenta",
+    expired:
+      "Este enlace expiró o ya fue usado. Pide uno nuevo en \"¿Olvidaste tu contraseña?\", en la pantalla de inicio de sesión.",
+    newLink: "Pedir un enlace nuevo",
+    password: "Nueva contraseña",
+    confirm: "Confirmar nueva contraseña",
+    submit: "Guardar nueva contraseña",
+    submitting: "Guardando...",
+    min8: "La contraseña debe tener al menos 8 caracteres.",
+    mismatch: "Las contraseñas no coinciden.",
+    linkInvalid:
+      "Enlace expirado o no válido. Pide un enlace nuevo en \"¿Olvidaste tu contraseña?\".",
+    failed: "No se pudo actualizar la contraseña:",
+  },
+  checkout: {
+    title: "Checkout",
+    badge: "Checkout",
+    poweredBy: "Pago procesado por Asaas",
+    noProducts: "No hay productos disponibles en este momento.",
+    buy: "Comprar →",
+    fullName: "Nombre completo",
+    whatsapp: "WhatsApp",
+    phonePlaceholder: "(11) 99999-9999",
+    document: "CPF o CNPJ",
+    paymentMethod: "Forma de pago",
+    card: "Tarjeta de crédito",
+    pix: "Pix",
+    agreePrefix: "Acepto la",
+    submit: "Ir al pago",
+    submitting: "Generando...",
+    opening: "Abriendo el pago...",
+    tooMany: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+    nameRequired: "Ingresa tu nombre completo.",
+    documentInvalid: "CPF o CNPJ no válido.",
+    phoneInvalid: "Teléfono con código de área.",
+    acceptRequired: "Acepta la política de privacidad para continuar.",
+    checkData: "Revisa los datos.",
+    unavailable: "Producto no disponible.",
+    failed: "No funcionó. Inténtalo de nuevo.",
+  },
+};
+
+const en: Dict = {
+  common: {
+    email: "Email",
+    emailPlaceholder: "you@example.com",
+    invalidEmail: "Invalid email.",
+    invalidData: "Invalid data.",
+    privacyPolicy: "Privacy Policy",
+    docs: "Documentation",
+    backToLogin: "Back to sign in",
+    language: "Language",
+  },
+  login: {
+    title: "Sign in",
+    restricted: "Restricted access",
+    signupDisabled: "Public sign-up disabled",
+    password: "Password",
+    forgot: "Forgot your password?",
+    submit: "Sign in",
+    submitting: "Signing in...",
+    passwordRequired: "Enter your password.",
+    tooMany: "Too many attempts. Wait 15 minutes and try again.",
+    wrong: "Incorrect email or password.",
+  },
+  forgot: {
+    title: "Forgot password",
+    heading: "Reset password",
+    intro: "Enter your email and we'll send you a link to choose a new password.",
+    submit: "Send reset link",
+    submitting: "Sending...",
+    sent: "If this email has an account, we sent a link to reset the password.",
+  },
+  reset: {
+    title: "New password",
+    heading: "Choose a new password",
+    account: "Account",
+    expired:
+      "This link has expired or was already used. Request a new one in \"Forgot your password?\" on the sign-in screen.",
+    newLink: "Request a new link",
+    password: "New password",
+    confirm: "Confirm new password",
+    submit: "Save new password",
+    submitting: "Saving...",
+    min8: "The password must be at least 8 characters.",
+    mismatch: "Passwords don't match.",
+    linkInvalid: "Expired or invalid link. Request a new one in \"Forgot your password?\".",
+    failed: "Couldn't update the password:",
+  },
+  checkout: {
+    title: "Checkout",
+    badge: "Checkout",
+    poweredBy: "Payment processed by Asaas",
+    noProducts: "No products available right now.",
+    buy: "Buy →",
+    fullName: "Full name",
+    whatsapp: "WhatsApp",
+    phonePlaceholder: "(11) 99999-9999",
+    document: "CPF or CNPJ (Brazilian tax ID)",
+    paymentMethod: "Payment method",
+    card: "Credit card",
+    pix: "Pix",
+    agreePrefix: "I agree to the",
+    submit: "Go to payment",
+    submitting: "Generating...",
+    opening: "Opening payment...",
+    tooMany: "Too many attempts. Wait a few minutes and try again.",
+    nameRequired: "Enter your full name.",
+    documentInvalid: "Invalid CPF or CNPJ.",
+    phoneInvalid: "Phone number with area code.",
+    acceptRequired: "Accept the privacy policy to continue.",
+    checkData: "Check your details.",
+    unavailable: "Product unavailable.",
+    failed: "Something went wrong. Try again.",
+  },
+};
+
+export const DICTS: Record<Locale, Dict> = { pt, es, en };
