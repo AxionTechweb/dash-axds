@@ -364,6 +364,13 @@ a da conta PayT.
   e `purchases` aprovadas. Tudo em visitantes únicos; "compraram" = venda aprovada cujo `user_id` é de um visitante
   do período. Dias em UTC, como o resto do painel. Contas puras em `src/lib/visitors/calc.ts`.
 
+## Financeiro › Meus próximos recebimentos
+
+- Agenda de quando o dinheiro de cada venda APROVADA cai na conta, de hoje até o maior prazo (15 dias).
+  Prazos por plataforma e método em `RECEIVABLE_RULES` (`src/lib/receivables/calc.ts`, puro): PagTrust cartão
+  D+14 / PIX D+2; Asaas cartão D+2 / PIX D+0. Dias corridos do dia da venda em Brasília; valor = bruto − taxa.
+  Outros métodos (boleto) ficam fora. Não segue o período do topo. Plataforma nova = uma linha no registro.
+
 ## Funil da oferta (/funil)
 
 - Editor do desenho do funil (migration `0012_offer_funnels`): N funis por área, o desenho inteiro num JSON

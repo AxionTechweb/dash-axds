@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { KpiCard } from "@/components/panel/kpi-card";
+import { ReceivablesChart } from "@/components/panel/receivables-chart";
 import { RevenueChart } from "@/components/panel/revenue-chart";
 import { Card } from "@/components/ui/card";
 import { getActiveArea } from "@/lib/areas";
@@ -8,6 +9,8 @@ import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import { getAreaInsights } from "@/lib/meta/client";
 import { getPurchaseMetrics, mergeDailySpend } from "@/lib/metrics";
 import { resolvePeriod } from "@/lib/period";
+import { getReceivables } from "@/lib/receivables";
+import { RECEIVABLE_PLATFORMS, RECEIVABLE_PLATFORM_LABEL, describeReceivableRules } from "@/lib/receivables/calc";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -41,9 +44,10 @@ export default async function FinanceiroPage({
 
   // "Gasto com Ads" no gráfico vem da Meta, separado das vendas — sem isso,
   // o gráfico mostrava só a linha de faturamento, com o gasto sempre zerado.
-  const [metrics, meta] = await Promise.all([
+  const [metrics, meta, receivables] = await Promise.all([
     getPurchaseMetrics(activeArea.id, period.from, period.to),
     getAreaInsights(activeArea.id, period.from, period.to),
+    getReceivables(activeArea.id),
   ]);
   const daily = mergeDailySpend(metrics.daily, meta.dailySpend);
 
@@ -74,6 +78,8 @@ export default async function FinanceiroPage({
       map.set(key, entry);
     }
   }
+
+  const receivablePlatforms = RECEIVABLE_PLATFORMS.map((id) => RECEIVABLE_PLATFORM_LABEL[id] ?? id).join(" e ");
 
   const gross = metrics.revenue;
   const tax = gross * (taxRate / 100);
@@ -140,6 +146,32 @@ export default async function FinanceiroPage({
         <div className="sensitive">
           <RevenueChart data={daily} currency={currency} />
         </div>
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border p-4">
+          <span className="micro-label">Meus próximos recebimentos · {receivablePlatforms}</span>
+          <span className="sensitive font-mono text-xs text-muted-foreground tabular">
+            {formatCurrency(receivables.total, currency)} em {formatNumber(receivables.count)}{" "}
+            {receivables.count === 1 ? "venda" : "vendas"} · próximos {receivables.days.length} dias
+          </span>
+        </div>
+        {receivables.count === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">
+            Nenhum recebimento de {receivablePlatforms} previsto para os próximos {receivables.days.length} dias.
+          </p>
+        ) : (
+          <div className="sensitive">
+            <ReceivablesChart data={receivables.days} currency={currency} />
+          </div>
+        )}
+        <p className="border-t border-border px-4 py-2 text-[0.7rem] text-muted-foreground">
+          Vendas aprovadas, em dias corridos a partir do dia da venda e já sem a taxa da plataforma ({describeReceivableRules()}).
+          Reembolso e chargeback saem da conta.
+          {receivables.skipped > 0
+            ? ` ${formatNumber(receivables.skipped)} venda(s) recente(s) com outro método (ex.: boleto) não entram.`
+            : ""}
+        </p>
       </Card>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
