@@ -747,6 +747,11 @@
   width: auto;
 }
 
+:root[data-style="deco"] .login-brand img {
+  height: 7.5rem;
+  width: auto;
+}
+
 /* Rodapé com a frase do Branding (só aparece se houver frase). */
 .app-footer {
   margin-top: 2.5rem;

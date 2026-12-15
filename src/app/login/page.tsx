@@ -26,7 +26,7 @@ export default async function LoginPage() {
 
       <div className="relative w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-4 text-center">
-          <Brand branding={branding} imgClassName="h-9 w-auto" />
+          <Brand branding={branding} className="login-brand" imgClassName="h-9 w-auto" />
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[hsl(var(--foreground)/0.04)] px-3 py-1">
             <span className="status-dot" />
             <span className="micro-label">{t.login.restricted}</span>
