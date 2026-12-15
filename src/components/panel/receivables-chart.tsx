@@ -8,6 +8,7 @@ import type { ReceivableDay } from "@/lib/receivables/calc";
 /** Cores dos tokens (acompanham tema e branding), nunca fixas. */
 const COLOR_CARD = "hsl(var(--accent-azure))";
 const COLOR_PIX = "hsl(var(--primary))";
+const COLOR_OTHER = "hsl(var(--accent-emerald))";
 
 function shortDate(value: string): string {
   const [, month, day] = value.split("-");
@@ -16,6 +17,8 @@ function shortDate(value: string): string {
 
 /** Valor a receber por dia, empilhado por método (prazos em RECEIVABLE_RULES). */
 export function ReceivablesChart({ data, currency }: { data: ReceivableDay[]; currency: string }) {
+  const hasOther = data.some((d) => d.other > 0);
+  const many = data.length > 20;
   return (
     <div className="h-72 w-full p-3">
       <ResponsiveContainer width="100%" height="100%">
@@ -31,7 +34,7 @@ export function ReceivablesChart({ data, currency }: { data: ReceivableDay[]; cu
             tickFormatter={shortDate}
             tickLine={false}
             axisLine={false}
-            interval={0}
+            interval={many ? 1 : 0}
             angle={-45}
             textAnchor="end"
             height={44}
@@ -65,7 +68,10 @@ export function ReceivablesChart({ data, currency }: { data: ReceivableDay[]; cu
           />
           <Legend wrapperStyle={{ fontSize: "0.72rem", paddingTop: 4 }} iconType="circle" />
           <Bar dataKey="card" name="Cartão" stackId="r" fill={COLOR_CARD} maxBarSize={22} />
-          <Bar dataKey="pix" name="PIX" stackId="r" fill={COLOR_PIX} radius={[6, 6, 0, 0]} maxBarSize={22} />
+          <Bar dataKey="pix" name="PIX" stackId="r" fill={COLOR_PIX} maxBarSize={22} />
+          {hasOther ? (
+            <Bar dataKey="other" name="Outros (boleto, PicPay)" stackId="r" fill={COLOR_OTHER} maxBarSize={22} />
+          ) : null}
         </BarChart>
       </ResponsiveContainer>
     </div>

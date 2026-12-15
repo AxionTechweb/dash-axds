@@ -10,7 +10,7 @@ import { getAreaInsights } from "@/lib/meta/client";
 import { getPurchaseMetrics, mergeDailySpend } from "@/lib/metrics";
 import { resolvePeriod } from "@/lib/period";
 import { getReceivables } from "@/lib/receivables";
-import { RECEIVABLE_PLATFORMS, RECEIVABLE_PLATFORM_LABEL, describeReceivableRules } from "@/lib/receivables/calc";
+import { RECEIVABLE_PLATFORMS, RECEIVABLE_PLATFORM_LABEL, describeReceivableRules, joinPt } from "@/lib/receivables/calc";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -79,7 +79,9 @@ export default async function FinanceiroPage({
     }
   }
 
-  const receivablePlatforms = RECEIVABLE_PLATFORMS.map((id) => RECEIVABLE_PLATFORM_LABEL[id] ?? id).join(" e ");
+  // Título e legenda só com as plataformas que a área usa (todas, se ainda não houver venda).
+  const shownPlatforms = receivables.platforms.length ? receivables.platforms : RECEIVABLE_PLATFORMS;
+  const receivablePlatforms = joinPt(shownPlatforms.map((id) => RECEIVABLE_PLATFORM_LABEL[id] ?? id));
 
   const gross = metrics.revenue;
   const tax = gross * (taxRate / 100);
@@ -166,10 +168,10 @@ export default async function FinanceiroPage({
           </div>
         )}
         <p className="border-t border-border px-4 py-2 text-[0.7rem] text-muted-foreground">
-          Vendas aprovadas, em dias corridos a partir do dia da venda e já sem a taxa da plataforma ({describeReceivableRules()}).
+          Vendas aprovadas, contadas do dia da venda (dias corridos, salvo onde diz &quot;útil&quot;) e já sem a taxa da plataforma ({describeReceivableRules(shownPlatforms)}).
           Reembolso e chargeback saem da conta.
           {receivables.skipped > 0
-            ? ` ${formatNumber(receivables.skipped)} venda(s) recente(s) com outro método (ex.: boleto) não entram.`
+            ? ` ${formatNumber(receivables.skipped)} venda(s) recente(s) com método sem prazo cadastrado não entram.`
             : ""}
         </p>
       </Card>

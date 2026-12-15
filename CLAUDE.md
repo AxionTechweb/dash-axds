@@ -371,10 +371,14 @@ a da conta PayT.
 
 ## Financeiro › Meus próximos recebimentos
 
-- Agenda de quando o dinheiro de cada venda APROVADA cai na conta, de hoje até o maior prazo (15 dias).
-  Prazos por plataforma e método em `RECEIVABLE_RULES` (`src/lib/receivables/calc.ts`, puro): PagTrust cartão
-  D+14 / PIX D+2; Asaas cartão D+2 / PIX D+0. Dias corridos do dia da venda em Brasília; valor = bruto − taxa.
-  Outros métodos (boleto) ficam fora. Não segue o período do topo. Plataforma nova = uma linha no registro.
+- Agenda de quando o dinheiro de cada venda APROVADA cai na conta, de hoje até o maior prazo (30 dias).
+  Prazos por plataforma e método em `RECEIVABLE_RULES` (`src/lib/receivables/calc.ts`, puro), chave = código
+  da plataforma (`credit_card`, `pix_auto`…) ou rótulo normalizado ("Cartão"/"PIX"): PagTrust cartão D+14 /
+  PIX D+2; Asaas cartão D+2 / PIX D+0; Cakto cartão D+15, boleto D+2, PIX D+1 **útil** (pula fim de semana,
+  não feriado), PIX automático D+7, `pagaleve` (parcelamento no Pix) D+9, PicPay D+15, Apple/Google Pay D+30.
+  Dias contados do dia da venda em Brasília; valor = bruto − taxa. Método sem regra fica fora (`skipped`).
+  Séries do gráfico: cartão, PIX e outros. Título mostra só as plataformas com venda na área. Não segue o
+  período do topo. Plataforma nova = uma entrada no registro.
 
 ## Funil da oferta (/funil)
 
