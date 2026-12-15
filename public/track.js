@@ -9,7 +9,7 @@
  *  - captura UTMs e referrer (e guarda o ad_id vindo de utm_content);
  *  - chama /api/identify e /api/event (page_view, initiate_checkout);
  *  - decora links de checkout (Hotmart/Kiwify/Cakto) e WhatsApp com user_id e ad_id;
- *  - mostra ?session_id=<user_id> na URL só se a área tiver a opção ligada;
+ *  - mostra ?<param>=<user_id> na URL (ex.: sck) só se a área definir o parâmetro;
  *  - lê/cria os cookies _fbp e _fbc (este a partir do fbclid) e gera um
  *    event_id por evento.
  *
@@ -279,8 +279,10 @@
           safeSet(localStorage, UID_KEY, USER_ID);
           decorateAll();
         }
-        // session_id na URL só quando a área pede (opção em Configurações).
-        if (body && body.sessionUrl === true) markPage();
+        // Id do visitante na URL só quando a área define o parâmetro (Configurações).
+        if (body && typeof body.sessionParam === "string" && /^[A-Za-z0-9_]{1,30}$/.test(body.sessionParam)) {
+          markPage(body.sessionParam);
+        }
       })
       .catch(function () {
         /* silencioso: captura nunca deve quebrar a página */
@@ -458,20 +460,39 @@
   }
 
   /**
-   * Mostra o id do visitante na barra de endereço (`?session_id=<user_id>`), sem
+   * Mostra o id do visitante na barra de endereço (`?<param>=<user_id>`, ex.: sck), sem
    * recarregar a página (history.replaceState) e sem gerar nova entrada no
    * histórico. Sempre o id DESTE navegador: um link copiado com o id de outra
    * pessoa é corrigido na chegada.
    */
-  function markPage() {
+  function markPage(param) {
     if (!window.history || !history.replaceState || !window.URL) return;
     try {
       var url = new URL(location.href);
-      if (url.searchParams.get("session_id") === USER_ID) return;
-      url.searchParams.set("session_id", USER_ID);
+      var previous = url.searchParams.get(param);
+      if (previous === USER_ID) return;
+      url.searchParams.set(param, USER_ID);
       history.replaceState(history.state, "", url.toString());
+      // Link compartilhado com o id de OUTRA pessoa: o site pode já ter copiado
+      // esse id da URL para os links (ex.: sck no checkout). Troca pelo deste
+      // navegador, senão a venda casaria com quem compartilhou.
+      if (previous) replaceLinkParam(param, previous, USER_ID);
     } catch (e) {
       // URL inesperada: só não marca.
+    }
+  }
+
+  function replaceLinkParam(param, from, to) {
+    var anchors = document.querySelectorAll("a[href]");
+    for (var i = 0; i < anchors.length; i++) {
+      try {
+        var link = new URL(anchors[i].href, location.href);
+        if (link.searchParams.get(param) !== from) continue;
+        link.searchParams.set(param, to);
+        anchors[i].setAttribute("href", link.toString());
+      } catch (e) {
+        // href estranho: deixa como está.
+      }
     }
   }
 

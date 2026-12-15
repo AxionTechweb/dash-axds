@@ -12,7 +12,7 @@ import { getCloudflareStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { isSessionUrlEnabled } from "@/lib/session-url";
+import { getSessionParam } from "@/lib/session-url";
 
 import { AreasManager } from "./areas-manager";
 import { BrandingForm } from "./branding-form";
@@ -37,7 +37,7 @@ export default async function ConfiguracoesPage() {
     getCloudflareStatus(),
   ]);
 
-  const showSessionId = activeArea ? await isSessionUrlEnabled(activeArea.id) : false;
+  const sessionParam = activeArea ? await getSessionParam(activeArea.id) : null;
 
   const supabase = await createClient();
   const [{ data: settings }, { data: productRows }, { data: tierRows }] =
@@ -148,7 +148,7 @@ export default async function ConfiguracoesPage() {
               gatewayFeePct={Number(settings?.gateway_fee_pct ?? 0)}
               gatewayFeeFixed={Number(settings?.gateway_fee_fixed ?? 0)}
               breakEvenValue={Number(settings?.break_even_value ?? 0)}
-              showSessionId={showSessionId}
+              sessionParam={sessionParam}
             />
           ) : (
             <p className="p-5 text-sm text-muted-foreground">

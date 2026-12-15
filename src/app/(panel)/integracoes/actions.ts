@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { setSessionUrlEnabled } from "@/lib/session-url";
+import { SESSION_PARAM_RE, setSessionParam } from "@/lib/session-url";
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlatform } from "@/lib/checkout/platforms";
@@ -124,14 +124,17 @@ export async function saveSettings(
 
   if (error) return { error: `Falha ao salvar: ${error.message}` };
 
-  const showSessionId = formData.get("show_session_id") === "on";
-  await setSessionUrlEnabled(ctx.area.id, showSessionId);
+  const sessionParam = String(formData.get("session_param") ?? "").trim() || null;
+  if (sessionParam && !SESSION_PARAM_RE.test(sessionParam)) {
+    return { error: "Parâmetro do ID na URL: só letras, números e _ (ex.: sck ou session_id)." };
+  }
+  await setSessionParam(ctx.area.id, sessionParam);
 
   await audit(ctx.area.id, ctx.user.email, "config.settings", {
     currency: parsed.data.currency,
     tax_rate: parsed.data.tax_rate,
     origins: origins.length,
-    show_session_id: showSessionId,
+    session_param: sessionParam,
   });
 
   revalidatePath("/integracoes");

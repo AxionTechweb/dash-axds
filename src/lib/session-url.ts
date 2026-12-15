@@ -3,27 +3,31 @@ import "server-only";
 import { getDb } from "@/lib/db/client";
 
 /**
- * `?session_id=<user_id>` na barra de endereço (track.js), por área.
- * Coluna `settings.show_session_id` (migration 0013), lida/gravada em SQL
- * direto: fica fora do schema gerado da camada de dados.
+ * Nome do parâmetro com o id do visitante na barra de endereço (track.js),
+ * por área: ex. `session_id` ou `sck`. NULL = não mostra. Coluna
+ * `settings.session_param` (migration 0014), lida/gravada em SQL direto: fica
+ * fora do schema gerado da camada de dados.
  */
-export async function isSessionUrlEnabled(areaId: string): Promise<boolean> {
+export const SESSION_PARAM_RE = /^[A-Za-z0-9_]{1,30}$/;
+
+export async function getSessionParam(areaId: string): Promise<string | null> {
   try {
     const db = await getDb();
     const row = (await db
-      .prepare("SELECT show_session_id FROM settings WHERE area_id = ?")
+      .prepare("SELECT session_param FROM settings WHERE area_id = ?")
       .bind(areaId)
-      .first()) as { show_session_id: number } | null;
-    return Boolean(row?.show_session_id);
+      .first()) as { session_param: string | null } | null;
+    const value = row?.session_param?.trim() ?? "";
+    return SESSION_PARAM_RE.test(value) ? value : null;
   } catch {
-    return false; // migration 0013 ainda não aplicada = desligado
+    return null; // migration 0014 ainda não aplicada = não mostra
   }
 }
 
-export async function setSessionUrlEnabled(areaId: string, enabled: boolean): Promise<void> {
+export async function setSessionParam(areaId: string, param: string | null): Promise<void> {
   const db = await getDb();
   await db
-    .prepare("UPDATE settings SET show_session_id = ? WHERE area_id = ?")
-    .bind(enabled ? 1 : 0, areaId)
+    .prepare("UPDATE settings SET session_param = ? WHERE area_id = ?")
+    .bind(param, areaId)
     .run();
 }
