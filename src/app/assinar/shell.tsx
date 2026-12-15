@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Brand } from "@/components/brand";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { CHECKOUT_TRACK_AREA } from "@/lib/billing/plan-links";
 import type { Branding } from "@/lib/branding";
 import type { Dict, Locale } from "@/lib/i18n/dict";
 
@@ -45,6 +46,12 @@ export function CheckoutShell({
           <LanguageSwitcher locale={locale} label={t.common.language} />
         </div>
       </div>
+      {/* Rastreio do painel: visitas, UTMs e cliques nos links de pagamento. */}
+      <script
+        src="https://dash.axionmitsc.com.br/track.js"
+        data-area={CHECKOUT_TRACK_AREA}
+        defer
+      />
     </main>
   );
 }
