@@ -69,7 +69,56 @@ export function BrandingForm({ branding }: { branding: Branding }) {
             placeholder="142 76% 58%"
           />
           <p className="mt-1 text-[0.7rem] text-muted-foreground">
-            HSL sem a função. Vazio mantém o verde-neon padrão.
+            HSL sem a função. Vazio mantém o dourado padrão.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="style">Estilo visual</Label>
+          <select
+            id="style"
+            name="style"
+            defaultValue={branding.style ?? ""}
+            className="h-10 w-full rounded-lg border border-input bg-[hsl(var(--card))] px-3 text-sm"
+          >
+            <option value="">Padrão</option>
+            <option value="deco">Art déco (molduras douradas)</option>
+          </select>
+          <p className="mt-1 text-[0.7rem] text-muted-foreground">
+            Art déco: cards com moldura, títulos em fonte display e as artes de fundo abaixo.
+          </p>
+        </div>
+        <div>
+          <Label htmlFor="footer_text">Frase do rodapé (opcional)</Label>
+          <Input
+            id="footer_text"
+            name="footer_text"
+            maxLength={200}
+            defaultValue={branding.footer_text ?? ""}
+            placeholder="Vazio = sem rodapé"
+          />
+        </div>
+        <div>
+          <Label htmlFor="bg_left_url">Arte de fundo — junto ao menu</Label>
+          <Input
+            id="bg_left_url"
+            name="bg_left_url"
+            defaultValue={branding.bg_left_url ?? ""}
+            placeholder="https://... ou /brand/arte-esquerda.webp"
+          />
+        </div>
+        <div>
+          <Label htmlFor="bg_right_url">Arte de fundo — alto à direita</Label>
+          <Input
+            id="bg_right_url"
+            name="bg_right_url"
+            defaultValue={branding.bg_right_url ?? ""}
+            placeholder="https://... ou /brand/arte-direita.webp"
+          />
+          <p className="mt-1 text-[0.7rem] text-muted-foreground">
+            As artes só aparecem no estilo art déco, com as bordas esfumadas no fundo.
           </p>
         </div>
       </div>

@@ -422,6 +422,13 @@ visuais entram pelo centro, nunca por classes soltas nas páginas.
 - **`Card` é componente de SERVIDOR.** O brilho que segue o cursor vive no
   `<Flashlight>`, wrapper cliente separado — não arrastar o sistema de cards para
   o bundle do browser.
+- **Estilo "art déco" (opcional, pelo Branding):** `branding.style = 'deco'` (migration 0015) põe
+  `data-style="deco"` no `<html>`: cards com moldura dourada, menu com item ativo em lâmina, Bebas Neue
+  nos títulos/valores, Cinzel no rodapé. Artes de fundo (`bg_left_url`/`bg_right_url`, viram
+  `--deco-bg-left/right`, escondidas no tema claro) e frase do rodapé (`footer_text`) também vêm do
+  Branding. Todo o CSS fica no fim de `globals.css`, escopado em `:root[data-style="deco"]`; os
+  componentes só levam ganchos (`app-sidebar`, `app-brand`, `nav-tile*`, `deco-ornament`, `app-footer`).
+  As 4 colunas novas são lidas/gravadas em SQL direto (`getBranding`/`saveBranding`, com UPSERT da linha 1).
 - **Zero hardcode continua valendo:** a cor primária sai de `--primary` e o
   branding da instância pode sobrescrevê-la. Os gráficos leem
   `hsl(var(--primary))` / `hsl(var(--accent-purple))` em vez de cores fixas, então

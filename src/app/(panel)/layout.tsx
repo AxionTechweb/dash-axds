@@ -68,7 +68,13 @@ export default async function PanelLayout({
           currency={currency}
         />
         {/* pb extra no celular: espaço para o dock flutuante não cobrir o conteúdo. */}
-        <main className="p-4 pb-28 lg:p-6">{children}</main>
+        <main className="p-4 pb-28 lg:p-6">
+          {children}
+          {/* Frase do rodapé vem do Branding; sem frase, sem rodapé. */}
+          {branding.footer_text ? (
+            <footer className="app-footer -mx-4 lg:-mx-6">{branding.footer_text}</footer>
+          ) : null}
+        </main>
       </div>
       <MobileDock userEmail={user.email ?? ""} isAdmin={access?.isAdmin === true} />
       {/* useSearchParams exige Suspense no App Router. */}

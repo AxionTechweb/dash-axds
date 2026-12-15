@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope } from "next/font/google";
+import { Bebas_Neue, Cinzel, Manrope } from "next/font/google";
 
 import { HTML_LANG } from "@/lib/i18n/dict";
 import { getLocale } from "@/lib/i18n/server";
@@ -13,6 +13,22 @@ import "./globals.css";
  */
 const manrope = Manrope({
   variable: "--font-manrope",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+/**
+ * Fontes do estilo "art déco" do Branding (display condensada e serifada de
+ * rodapé). Só entram em uso com data-style="deco" no <html>.
+ */
+const bebas = Bebas_Neue({
+  variable: "--font-bebas",
+  weight: "400",
+  subsets: ["latin"],
+  display: "swap",
+});
+const cinzel = Cinzel({
+  variable: "--font-cinzel",
   subsets: ["latin"],
   display: "swap",
 });
@@ -58,17 +74,25 @@ export default async function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const [branding, locale] = await Promise.all([getBranding(), getLocale()]);
 
-  // Override opcional da cor primária pelo painel (formato HSL "142 76% 58%").
-  const primaryOverride = branding.primary_color_override
-    ? ({ ["--primary" as string]: branding.primary_color_override } as React.CSSProperties)
+  // Override opcional da cor primária pelo painel (formato HSL "142 76% 58%") e,
+  // no estilo art déco, as artes de fundo (URLs já validadas em getBranding).
+  const htmlVars: Record<string, string> = {};
+  if (branding.primary_color_override) htmlVars["--primary"] = branding.primary_color_override;
+  if (branding.style === "deco") {
+    if (branding.bg_left_url) htmlVars["--deco-bg-left"] = `url("${branding.bg_left_url}")`;
+    if (branding.bg_right_url) htmlVars["--deco-bg-right"] = `url("${branding.bg_right_url}")`;
+  }
+  const htmlStyle = Object.keys(htmlVars).length
+    ? (htmlVars as React.CSSProperties)
     : undefined;
 
   return (
     <html
       lang={HTML_LANG[locale]}
       data-theme="dark"
-      style={primaryOverride}
-      className={`${manrope.variable} h-full`}
+      data-style={branding.style ?? undefined}
+      style={htmlStyle}
+      className={`${manrope.variable} ${bebas.variable} ${cinzel.variable} h-full`}
       suppressHydrationWarning
     >
       <head>

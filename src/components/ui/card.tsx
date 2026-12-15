@@ -84,6 +84,7 @@ export function SectionHeading({
       <div className="min-w-0">
         <h2 className="display-title text-3xl text-foreground md:text-4xl">
           {title}
+          <span aria-hidden className="deco-ornament" />
         </h2>
         {description ? (
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">

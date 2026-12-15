@@ -41,13 +41,15 @@ function NavTile({
   active: boolean;
   onNavigate?: () => void;
 }) {
-  return (
+  // nav-tile* = ganchos do estilo art déco do Branding (globals.css).
+  const link = (
     <Link
       href={href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "list-tile group/item flex items-center gap-3 p-2 transition-all duration-200",
+        "nav-tile list-tile group/item flex items-center gap-3 p-2 transition-all duration-200",
+        active && "nav-tile-active",
         active
           ? "border-[rgba(212,175,55,0.3)] bg-[rgba(212,175,55,0.06)] shadow-[0_0_20px_-5px_rgba(212,175,55,0.15)]"
           : "hover:border-[rgba(212,175,55,0.2)] hover:bg-[rgba(212,175,55,0.03)]",
@@ -55,7 +57,7 @@ function NavTile({
     >
       <span
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-lg border transition-all duration-200",
+          "nav-tile-icon flex size-9 shrink-0 items-center justify-center rounded-lg border transition-all duration-200",
           active
             ? "border-[rgba(212,175,55,0.45)] bg-gradient-to-b from-[rgba(245,197,24,0.2)] to-[rgba(212,175,55,0.08)] text-[hsl(var(--gold-light))] shadow-[0_0_12px_rgba(212,175,55,0.25)]"
             : "border-border bg-[hsl(var(--muted)/0.6)] text-muted-foreground group-hover/item:border-[rgba(212,175,55,0.3)] group-hover/item:text-[hsl(var(--gold-light))]",
@@ -65,7 +67,7 @@ function NavTile({
       </span>
       <span
         className={cn(
-          "truncate text-sm tracking-tight transition-colors",
+          "nav-tile-label truncate text-sm tracking-tight transition-colors",
           active
             ? "font-medium text-foreground"
             : "text-muted-foreground group-hover/item:text-foreground",
@@ -75,6 +77,8 @@ function NavTile({
       </span>
     </Link>
   );
+
+  return active ? <div className="nav-tile-active-wrap">{link}</div> : link;
 }
 
 /** Conteúdo da sidebar, reaproveitado no desktop e no drawer mobile. */
@@ -90,7 +94,7 @@ function SidebarContent({
 
   return (
     <div className="flex h-full flex-col gap-5 p-4">
-      <div className="px-1 pt-1">
+      <div className="app-brand px-1 pt-1">
         <Brand branding={branding} imgClassName="h-7 w-auto" />
       </div>
 
@@ -154,7 +158,7 @@ function SidebarContent({
 /** Sidebar fixa (desktop). */
 export function Sidebar(props: SidebarProps) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-[hsl(var(--card)/0.5)] backdrop-blur-xl lg:block">
+    <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-[hsl(var(--card)/0.5)] backdrop-blur-xl lg:block">
       <SidebarContent {...props} />
     </aside>
   );
