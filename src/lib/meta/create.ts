@@ -235,9 +235,24 @@ export type ExistingPost = {
   picture: string | null;
   permalink: string | null;
   createdAt: string | null;
-  /** IMAGE, VIDEO, CAROUSEL_ALBUM (Instagram) ou null (Facebook). */
+  /** Foto, Vídeo, Carrossel, Texto… (rótulo pronto para a tela). */
   mediaType: string | null;
+  /** Feed, Reels, Story… quando a Meta informa. */
+  origin: string | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
 };
+
+function mediaLabel(type: string | undefined | null): string | null {
+  if (!type) return null;
+  const t = type.toLowerCase();
+  if (t.includes("video") || t === "reels") return "Vídeo";
+  if (t.includes("album") || t.includes("carousel")) return "Carrossel";
+  if (t.includes("photo") || t === "image" || t.includes("picture")) return "Foto";
+  if (t === "share" || t.includes("link")) return "Link";
+  return type;
+}
 
 export type PostsPage = { ok: true; posts: ExistingPost[]; after: string | null } | { ok: false; error: string };
 
@@ -282,23 +297,45 @@ export async function loadExistingPosts(
   const base: Record<string, string> = { limit: "24", ...(after ? { after } : {}) };
 
   if (source === "facebook") {
-    type FbPost = { id: string; message?: string; full_picture?: string; permalink_url?: string; created_time?: string };
-    const r = await withFallback<FbPost>(`${pageId}/published_posts`, {
+    type FbPost = {
+      id: string;
+      message?: string;
+      story?: string;
+      full_picture?: string;
+      permalink_url?: string;
+      created_time?: string;
+      status_type?: string;
+      attachments?: { data?: { media_type?: string; type?: string }[] };
+      likes?: { summary?: { total_count?: number } };
+      comments?: { summary?: { total_count?: number } };
+      shares?: { count?: number };
+    };
+    const basic = "id,message,story,full_picture,permalink_url,created_time,status_type,attachments{media_type,type}";
+    // Com curtidas/comentários; se a Meta recusar esses campos, segue sem eles.
+    let r = await withFallback<FbPost>(`${pageId}/published_posts`, {
       ...base,
-      fields: "id,message,full_picture,permalink_url,created_time",
+      fields: `${basic},likes.summary(true).limit(0),comments.summary(true).limit(0),shares`,
     });
+    if (!r.ok) r = await withFallback<FbPost>(`${pageId}/published_posts`, { ...base, fields: basic });
     if (!r.ok) return { ok: false, error: `Posts da página: ${r.error}` };
     return {
       ok: true,
       after: cursor(r.data),
-      posts: (r.data.data ?? []).map((p) => ({
-        id: p.id,
-        caption: (p.message ?? "").slice(0, 300),
-        picture: safePictureUrl(p.full_picture),
-        permalink: safePictureUrl(p.permalink_url),
-        createdAt: p.created_time ?? null,
-        mediaType: null,
-      })),
+      posts: (r.data.data ?? []).map((p) => {
+        const att = p.attachments?.data?.[0];
+        return {
+          id: p.id,
+          caption: (p.message ?? p.story ?? "").slice(0, 300),
+          picture: safePictureUrl(p.full_picture),
+          permalink: safePictureUrl(p.permalink_url),
+          createdAt: p.created_time ?? null,
+          mediaType: mediaLabel(att?.media_type ?? att?.type) ?? (p.full_picture ? "Foto" : "Texto"),
+          origin: "Feed",
+          likes: p.likes?.summary?.total_count ?? null,
+          comments: p.comments?.summary?.total_count ?? null,
+          shares: p.shares?.count ?? (p.likes ? 0 : null),
+        };
+      }),
     };
   }
 
@@ -312,11 +349,16 @@ export async function loadExistingPosts(
     thumbnail_url?: string;
     permalink?: string;
     timestamp?: string;
+    media_product_type?: string;
+    like_count?: number;
+    comments_count?: number;
   };
-  const r = await withFallback<IgMedia>(`${igId}/media`, {
+  const igBasic = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
+  let r = await withFallback<IgMedia>(`${igId}/media`, {
     ...base,
-    fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp",
+    fields: `${igBasic},media_product_type,like_count,comments_count`,
   });
+  if (!r.ok) r = await withFallback<IgMedia>(`${igId}/media`, { ...base, fields: igBasic });
   if (!r.ok) return { ok: false, error: `Posts do Instagram: ${r.error}` };
   return {
     ok: true,
@@ -327,7 +369,11 @@ export async function loadExistingPosts(
       picture: safePictureUrl(m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url),
       permalink: safePictureUrl(m.permalink),
       createdAt: m.timestamp ?? null,
-      mediaType: m.media_type ?? null,
+      mediaType: mediaLabel(m.media_type),
+      origin: m.media_product_type === "REELS" ? "Reels" : m.media_product_type === "STORY" ? "Story" : "Feed",
+      likes: m.like_count ?? null,
+      comments: m.comments_count ?? null,
+      shares: null,
     })),
   };
 }

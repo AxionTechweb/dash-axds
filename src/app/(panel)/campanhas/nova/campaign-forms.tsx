@@ -1,6 +1,20 @@
 "use client";
 
-import { Check, ChevronDown, ImagePlus, Loader2, Plus, Rocket, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ImagePlus,
+  Loader2,
+  MessageCircle,
+  Newspaper,
+  Plus,
+  Rocket,
+  Search,
+  Share2,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 
@@ -259,25 +273,78 @@ type PickedPost = {
   caption: string;
 };
 
+/** Ícones de marca simples (o lucide não traz mais logos de marca). */
+function FacebookIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="currentColor">
+      <path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8v3h2.6V21h2.9Z" />
+    </svg>
+  );
+}
+
+function InstagramIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="none" stroke="currentColor" strokeWidth={2}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Enter num campo da janela não pode enviar o formulário da campanha. */
+const noSubmitOnEnter = (event: React.KeyboardEvent) => {
+  if (event.key === "Enter") event.preventDefault();
+};
+
+/** Id curto como o Gerenciador mostra (sem o "<página>_" do Facebook). */
+function shortPostId(id: string): string {
+  const i = id.indexOf("_");
+  return i >= 0 ? id.slice(i + 1) : id;
+}
+
+function Thumb({ src, size = 56 }: { src: string | null; size?: number }) {
+  if (!src) {
+    return <span className="block shrink-0 rounded bg-[hsl(var(--foreground)/0.06)]" style={{ width: size, height: size }} />;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- CDN da Meta, URL temporária
+    <img
+      src={src}
+      alt=""
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      className="shrink-0 rounded object-cover"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 /**
- * "Usar post existente": lista os posts da Página escolhida ou do Instagram
- * ligado a ela, com miniatura, e devolve o escolhido.
+ * Janela "Selecionar post", no modelo do Gerenciador de Anúncios: abas
+ * Facebook / Instagram, busca e tabela com post, ID, fonte, mídia e data.
  */
-function PostPicker({
+function SelectPostDialog({
   accountId,
-  page,
-  value,
-  onChange,
+  pages,
+  pageId,
+  onPageChange,
+  initialSource,
+  onPick,
+  onClose,
 }: {
   accountId: string;
-  page: PageOption | null;
-  value: PickedPost | null;
-  onChange: (post: PickedPost | null) => void;
+  pages: PageOption[];
+  pageId: string;
+  onPageChange: (id: string) => void;
+  initialSource: PostSource;
+  onPick: (post: PickedPost) => void;
+  onClose: () => void;
 }) {
-  const [source, setSource] = useState<PostSource>(value?.source ?? "facebook");
-  const pageId = page?.id ?? "";
+  const page = pages.find((p) => p.id === pageId) ?? null;
+  const [source, setSource] = useState<PostSource>(initialSource);
+  const [query, setQuery] = useState("");
   const key = `${pageId}:${source}`;
-  // Resultado carregado para uma página+origem; trocar uma delas recarrega.
   const [data, setData] = useState<{
     key: string;
     posts: ExistingPost[];
@@ -285,6 +352,14 @@ function PostPicker({
     error: string | null;
   } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   useEffect(() => {
     if (!pageId) return;
@@ -304,9 +379,11 @@ function PostPicker({
 
   const current = data?.key === key ? data : null;
   const loading = Boolean(pageId) && (!current || loadingMore);
-  const posts = current?.posts ?? [];
   const after = current?.after ?? null;
-  const error = current?.error ?? null;
+  const q = query.trim().toLowerCase();
+  const posts = (current?.posts ?? []).filter(
+    (p) => !q || p.caption.toLowerCase().includes(q) || p.id.includes(q),
+  );
 
   const loadMore = async () => {
     if (!current || !after) return;
@@ -320,99 +397,288 @@ function PostPicker({
     );
   };
 
-  if (!page) return <p className="text-xs text-muted-foreground">Escolha a página do Facebook lá em cima para ver os posts.</p>;
+  const fmt = (n: number | null) => (n === null ? "—" : n.toLocaleString("pt-BR"));
 
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Selecionar post"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/70 p-4 sm:p-8"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-5xl space-y-4 rounded-2xl border border-border bg-background p-5 shadow-2xl">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-base font-medium">Selecionar post</p>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="text-muted-foreground hover:text-foreground">
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <div className="max-w-md space-y-2">
+          <Label htmlFor="sp-page">Página do Facebook</Label>
+          <PagePicker id="sp-page" name="" pages={pages} value={pageId} onChange={onPageChange} />
+        </div>
+
+        <div role="tablist" className="flex gap-1 border-b border-border">
+          {(
+            [
+              { id: "facebook", label: "Facebook", icon: <FacebookIcon className="size-4" /> },
+              { id: "instagram", label: "Instagram", icon: <InstagramIcon className="size-4" /> },
+            ] as const
+          ).map((tab) => {
+            const disabled = tab.id === "instagram" && Boolean(page) && !page?.instagram;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={source === tab.id}
+                disabled={disabled}
+                title={disabled ? "Esta página não tem Instagram conectado na Meta" : undefined}
+                onClick={() => setSource(tab.id)}
+                className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm disabled:opacity-40 ${
+                  source === tab.id ? "border-[hsl(var(--primary))] text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.icon}
+                {tab.label}
+                {tab.id === "instagram" && page?.instagram?.username ? (
+                  <span className="text-xs text-muted-foreground">@{page.instagram.username}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="ID do post ou palavras do texto"
+            onKeyDown={noSubmitOnEnter}
+            className="pl-9"
+            aria-label="Buscar post"
+          />
+        </div>
+
+        {!pageId ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Escolha a página para ver os posts.</p>
+        ) : (
+          <div className="max-h-[55vh] overflow-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="px-3 py-2 font-medium">Post do {source === "facebook" ? "Facebook" : "Instagram"}</th>
+                  <th className="px-3 py-2 font-medium">ID do post</th>
+                  <th className="px-3 py-2 font-medium">Fonte</th>
+                  <th className="px-3 py-2 font-medium">Mídia</th>
+                  <th className="px-3 py-2 font-medium">Data de criação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {posts.map((p) => (
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    onClick={() => onPick({ source, id: p.id, pageId, picture: p.picture, caption: p.caption })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onPick({ source, id: p.id, pageId, picture: p.picture, caption: p.caption });
+                      }
+                    }}
+                    className="cursor-pointer border-b border-border last:border-0 hover:bg-[hsl(var(--primary)/0.08)] focus-visible:bg-[hsl(var(--primary)/0.08)] focus-visible:outline-none"
+                  >
+                    <td className="px-3 py-2">
+                      <div className="flex items-start gap-3">
+                        <Thumb src={p.picture} size={64} />
+                        <div className="min-w-0 space-y-2">
+                          <p className="line-clamp-2 max-w-sm">{p.caption || "(sem texto)"}</p>
+                          <p className="flex gap-4 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1"><ThumbsUp className="size-3.5" /> {fmt(p.likes)}</span>
+                            <span className="inline-flex items-center gap-1"><MessageCircle className="size-3.5" /> {fmt(p.comments)}</span>
+                            {source === "facebook" ? (
+                              <span className="inline-flex items-center gap-1"><Share2 className="size-3.5" /> {fmt(p.shares)}</span>
+                            ) : null}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">{shortPostId(p.id)}</td>
+                    <td className="px-3 py-2 text-xs">
+                      <span className="inline-flex items-center gap-1">
+                        {source === "facebook" ? <FacebookIcon className="size-3.5" /> : <InstagramIcon className="size-3.5" />}
+                        {p.origin ?? "Feed"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-xs">{p.mediaType ?? "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs">
+                      {p.createdAt
+                        ? new Date(p.createdAt).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {current?.error ? (
+              <p role="alert" className="p-4 text-sm text-destructive">
+                {current.error}
+              </p>
+            ) : null}
+            {loading ? (
+              <p className="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Carregando posts…
+              </p>
+            ) : posts.length === 0 && !current?.error ? (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                {q ? "Nenhum post com essa busca." : "Nenhum post publicado encontrado."}
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {after && !loading ? (
+          <Button type="button" variant="ghost" onClick={() => void loadMore()}>
+            Carregar mais
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Usar post existente": botões "Selecionar post" (abre a janela) e
+ * "Inserir a identificação do post" (cola o ID), como no Gerenciador.
+ */
+function PostPicker({
+  accountId,
+  pages,
+  pageId,
+  onPageChange,
+  value,
+  onChange,
+}: {
+  accountId: string;
+  pages: PageOption[];
+  pageId: string;
+  onPageChange: (id: string) => void;
+  value: PickedPost | null;
+  onChange: (post: PickedPost | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [manualSource, setManualSource] = useState<PostSource>("facebook");
+  const [manualId, setManualId] = useState("");
+  const [manualError, setManualError] = useState<string | null>(null);
+  const page = pages.find((p) => p.id === pageId) ?? null;
   const valid = value && value.pageId === pageId ? value : null;
+
+  const applyManualId = () => {
+    setManualError(null);
+    const raw = manualId.trim();
+    if (!pageId) return setManualError("Escolha a página do Facebook primeiro.");
+    if (manualSource === "facebook") {
+      const m = raw.match(/^(?:(\d+)_)?(\d{5,})$/);
+      if (!m) return setManualError("ID inválido. Use só os números do post.");
+      if (m[1] && m[1] !== pageId) return setManualError("Esse post é de outra página.");
+      onChange({ source: "facebook", id: `${pageId}_${m[2]}`, pageId, picture: null, caption: "" });
+    } else {
+      if (!/^\d{5,}$/.test(raw)) return setManualError("ID inválido. Use só os números da mídia do Instagram.");
+      if (!page?.instagram) return setManualError("Esta página não tem Instagram conectado.");
+      onChange({ source: "instagram", id: raw, pageId, picture: null, caption: "" });
+    }
+    setManual(false);
+    setManualId("");
+  };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-4 text-sm">
-        {(
-          [
-            { id: "facebook", label: `Página do Facebook (${page.name})` },
-            { id: "instagram", label: page.instagram ? `Instagram (@${page.instagram.username ?? page.instagram.id})` : "Instagram" },
-          ] as const
-        ).map((s) => (
-          <label key={s.id} className="flex cursor-pointer items-center gap-2">
-            <input
-              type="radio"
-              checked={source === s.id}
-              disabled={s.id === "instagram" && !page.instagram}
-              onChange={() => setSource(s.id)}
-              className="size-4 accent-[hsl(var(--primary))]"
-            />
-            {s.label}
-          </label>
-        ))}
-      </div>
-      {!page.instagram ? (
-        <p className="text-xs text-muted-foreground">Esta página não tem Instagram conectado na Meta.</p>
-      ) : null}
-
       {valid ? (
-        <div className="flex items-start gap-3 rounded-lg border border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.06)] p-2">
-          {valid.picture ? (
-            // eslint-disable-next-line @next/next/no-img-element -- CDN da Meta, URL temporária
-            <img src={valid.picture} alt="" referrerPolicy="no-referrer" className="size-16 shrink-0 rounded object-cover" />
-          ) : null}
-          <div className="min-w-0 flex-1 text-xs">
-            <p className="font-medium">Post escolhido ({valid.source === "facebook" ? "Facebook" : "Instagram"})</p>
-            <p className="line-clamp-3 text-muted-foreground">{valid.caption || "(sem legenda)"}</p>
+        <div className="flex items-start gap-3 rounded-xl border border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.06)] p-3">
+          <Thumb src={valid.picture} size={64} />
+          <div className="min-w-0 flex-1 space-y-1 text-sm">
+            <p className="font-medium">
+              Post do {valid.source === "facebook" ? "Facebook" : "Instagram"} ·{" "}
+              <span className="font-mono text-xs">{shortPostId(valid.id)}</span>
+            </p>
+            <p className="line-clamp-2 text-xs text-muted-foreground">{valid.caption || "(texto do próprio post)"}</p>
           </div>
-          <button type="button" onClick={() => onChange(null)} className="text-xs text-muted-foreground hover:text-destructive">
+          <button type="button" onClick={() => setOpen(true)} className="text-xs text-muted-foreground hover:text-foreground">
             Trocar
           </button>
         </div>
-      ) : null}
+      ) : (
+        <div className="space-y-2">
+          <Button type="button" variant="primary" onClick={() => setOpen(true)}>
+            <Newspaper className="size-4" /> Selecionar post
+          </Button>
+          <div>
+            <button
+              type="button"
+              onClick={() => setManual((m) => !m)}
+              className="text-sm text-primary underline-offset-2 hover:underline"
+            >
+              Inserir a identificação do post
+            </button>
+          </div>
+        </div>
+      )}
 
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-
-      {!valid ? (
-        <>
-          <div className="grid max-h-96 grid-cols-3 gap-2 overflow-auto sm:grid-cols-4 md:grid-cols-6">
-            {posts.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                title={p.caption}
-                onClick={() => onChange({ source, id: p.id, pageId, picture: p.picture, caption: p.caption })}
-                className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-[hsl(var(--foreground)/0.04)] text-left hover:border-[hsl(var(--primary)/0.6)]"
-              >
-                {p.picture ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- CDN da Meta, URL temporária
-                  <img src={p.picture} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full object-cover" />
-                ) : (
-                  <span className="line-clamp-5 p-2 text-[11px] text-muted-foreground">{p.caption || "(sem imagem)"}</span>
-                )}
-                {p.mediaType === "VIDEO" || p.mediaType === "CAROUSEL_ALBUM" ? (
-                  <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[10px] text-white">
-                    {p.mediaType === "VIDEO" ? "vídeo" : "carrossel"}
-                  </span>
-                ) : null}
-                {p.createdAt ? (
-                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">
-                    {new Date(p.createdAt).toLocaleDateString("pt-BR")}
-                  </span>
-                ) : null}
-              </button>
+      {manual && !valid ? (
+        <div className="space-y-2 rounded-xl border border-border p-3">
+          <div className="flex gap-4 text-sm">
+            {(["facebook", "instagram"] as const).map((s) => (
+              <label key={s} className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  checked={manualSource === s}
+                  onChange={() => setManualSource(s)}
+                  className="size-4 accent-[hsl(var(--primary))]"
+                />
+                {s === "facebook" ? "Facebook" : "Instagram"}
+              </label>
             ))}
           </div>
-          {loading ? (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" /> Carregando posts…
-            </p>
-          ) : posts.length === 0 && !error ? (
-            <p className="text-xs text-muted-foreground">Nenhum post encontrado.</p>
-          ) : after ? (
-            <Button type="button" variant="ghost" onClick={() => void loadMore()}>
-              Carregar mais
+          <div className="flex flex-wrap gap-2">
+            <Input
+              value={manualId}
+              onChange={(event) => setManualId(event.target.value)}
+              placeholder={manualSource === "facebook" ? "ID do post, ex.: 122099636451582829" : "ID da mídia do Instagram"}
+              inputMode="numeric"
+              onKeyDown={(event) => {
+                noSubmitOnEnter(event);
+                if (event.key === "Enter") applyManualId();
+              }}
+              className="max-w-sm"
+              aria-label="ID do post"
+            />
+            <Button type="button" variant="ghost" onClick={applyManualId}>
+              Usar este post
             </Button>
-          ) : null}
-        </>
+          </div>
+          {manualError ? <p className="text-xs text-destructive">{manualError}</p> : null}
+        </div>
+      ) : null}
+
+      {open ? (
+        <SelectPostDialog
+          accountId={accountId}
+          pages={pages}
+          pageId={pageId}
+          onPageChange={onPageChange}
+          initialSource={valid?.source ?? "facebook"}
+          onPick={(post) => {
+            onChange(post);
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </div>
   );
@@ -872,7 +1138,9 @@ function CreateCampaignFormInner({
             {item.format === "post" ? (
               <PostPicker
                 accountId={accountId}
-                page={selectedPage}
+                pages={pages}
+                pageId={pageId}
+                onPageChange={setPageId}
                 value={item.post}
                 onChange={(post) => update(item.key, { post })}
               />
