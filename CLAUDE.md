@@ -384,6 +384,15 @@ a da conta PayT.
   Séries do gráfico: cartão, PIX e outros. Título mostra só as plataformas com venda na área. Não segue o
   período do topo. Plataforma nova = uma entrada no registro.
 
+## Área de demonstração (Demonstração · Método 47)
+
+- Áreas em `demo_areas` não falam com a Meta/Vturb (`src/lib/demo/index.ts` responde números fictícios) e têm
+  visitas, eventos, vendas e GA4 fictícios no banco. Usada para apresentar o painel (principalmente a Jornada do cliente).
+- **Sempre preenchida:** `/api/cron/demo` (1x por dia, 09:10 UTC = 06:10 de Brasília) grava o que "aconteceu" desde a última
+  linha e apaga o que passou de 60 dias (`DEMO_WINDOW_DAYS`). Gerador puro por dia em `src/lib/demo/generate.ts`:
+  mesmo dia → mesmas linhas e ids `demo-…`, então rodar de novo não duplica (INSERT OR IGNORE). Mudar o algoritmo =
+  trocar `VERSION` e recarregar com `scripts/seed-demo.ts` (apaga e regrava só os dados da área, não a área).
+
 ## Contratos e NFs (/contratos, Operação, só admin)
 
 - Contratos e notas fiscais POR ÁREA (cliente). Arquivo no R2 (binding `DOCS`, bucket `dash-axds-docs`,

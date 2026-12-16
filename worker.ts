@@ -17,6 +17,7 @@ export const CRON_ROUTES: Record<string, string> = {
   "30 3 * * *": "/api/cron/cleanup",
   "0 9 * * 1": "/api/cron/weekly-report",
   "0 8 * * *": "/api/cron/ga4",
+  "10 9 * * *": "/api/cron/demo",
 };
 
 type Env = { CRON_SECRET?: string; [k: string]: unknown };

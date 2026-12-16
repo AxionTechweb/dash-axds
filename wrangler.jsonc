@@ -46,7 +46,8 @@
 			"0 21 * * *",
 			"30 3 * * *",
 			"0 9 * * 1",
-			"0 8 * * *"
+			"0 8 * * *",
+			"10 9 * * *"
 		]
 	},
 	// Domínio do painel (zona axionmitsc.com.br, mesma conta). Antes era CNAME pra Vercel.
