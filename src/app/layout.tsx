@@ -3,6 +3,7 @@ import { Bebas_Neue, Cinzel, Manrope } from "next/font/google";
 
 import { HTML_LANG } from "@/lib/i18n/dict";
 import { getLocale } from "@/lib/i18n/server";
+import { ICON_VERSION } from "@/lib/app-icons";
 import { getBranding } from "@/lib/branding";
 
 import "./globals.css";
@@ -42,9 +43,12 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s · ${branding.product_name}`,
     },
     description: "Painel de tracking e atribuição de anúncios.",
-    icons: branding.favicon_url
-      ? { icon: branding.favicon_url, apple: branding.favicon_url }
-      : { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+    // Aba do navegador: favicon do Branding. Tela inicial do iPhone: sempre o
+    // PNG quadrado de /public/icons (o favicon pode não ser quadrado).
+    icons: {
+      icon: branding.favicon_url ?? "/icons/icon-192.png",
+      apple: `/icons/apple-touch-icon.png?v=${ICON_VERSION}`,
+    },
     // iOS não lê o manifest pra instalar — precisa desses meta tags próprios.
     appleWebApp: {
       capable: true,

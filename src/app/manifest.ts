@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 
+import { ICON_VERSION } from "@/lib/app-icons";
 import { getBranding } from "@/lib/branding";
 
 /**
@@ -7,8 +8,8 @@ import { getBranding } from "@/lib/branding";
  *
  * Nome vem do branding da instância; enquanto ele estiver no padrão neutro
  * ("Dashboard"), usa o nome da Axion. Ícones: os do branding se houver
- * favicon configurado, senão os de /public/icons (gerados da logo da Axion,
- * nos tamanhos que o Android/Chrome exigem para instalar).
+ * sempre os de /public/icons (arte da instância, nos tamanhos que o
+ * Android/Chrome exigem para instalar). Trocou os arquivos? Suba ICON_VERSION (src/lib/app-icons.ts).
  *
  * O service worker (public/sw.js) só guarda os ícones — nunca o código nem os
  * dados: é um painel ao vivo, número velho em cache seria pior que offline.
@@ -32,17 +33,19 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     orientation: "any",
     background_color: "#000000",
     theme_color: "#000000",
-    icons: branding.favicon_url
-      ? [{ src: branding.favicon_url, sizes: "any", purpose: "any" }]
-      : [
-          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          {
-            src: "/icons/maskable-icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
+    // Ícone do app instalado: sempre os PNG de /public/icons (quadrados, nos
+    // tamanhos que Android/Chrome exigem). O favicon do Branding fica só na aba
+    // do navegador — ele pode não ser quadrado e o celular deformava o ícone.
+    // "?v=" força o celular a baixar de novo quando os arquivos mudam.
+    icons: [
+      { src: `/icons/icon-192.png?v=${ICON_VERSION}`, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: `/icons/icon-512.png?v=${ICON_VERSION}`, sizes: "512x512", type: "image/png", purpose: "any" },
+      {
+        src: `/icons/maskable-icon-512.png?v=${ICON_VERSION}`,
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
   };
 }

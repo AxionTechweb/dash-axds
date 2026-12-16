@@ -6,7 +6,7 @@
  * prenderia gente numa versão velha, e cachear dados mostraria número
  * desatualizado sem ninguém perceber. Todo o resto vai direto para a rede.
  */
-const CACHE = "axion-icons-v1";
+const CACHE = "axion-icons-v2";
 const ICONS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
