@@ -19,9 +19,12 @@ import {
   countUrlTagsStatus,
   createCampaign,
   duplicateCampaign,
+  loadExistingPosts,
   uploadAdImage,
   type CarouselCard,
   type CreativeInput,
+  type ExistingPost,
+  type PostSource,
 } from "@/lib/meta/create";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -151,16 +154,32 @@ export async function createCampaignAction(
     const clip = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
 
     const isHash = (value: string) => /^[a-f0-9]{16,64}$/i.test(value);
-    const format = item.format === "carousel" ? "carousel" : "single";
+    const format = item.format === "carousel" ? "carousel" : item.format === "post" ? "post" : "single";
     const imageHash = clip(item.imageHash, 100);
     const primaryText = clip(item.primaryText, 2000);
     const headline = clip(item.headline, 255);
     const cta = clip(item.cta, 30);
-    if (!primaryText) return { error: `${label}: escreva o texto principal.` };
+    if (!primaryText && format !== "post") return { error: `${label}: escreva o texto principal.` };
     if (!usesMessages && !CTA_IDS.includes(cta)) return { error: `${label}: botão inválido.` };
 
+    let post: CreativeInput["post"] = null;
     const cards: CarouselCard[] = [];
-    if (format === "carousel") {
+    if (format === "post") {
+      const raw = (item.post ?? {}) as Record<string, unknown>;
+      const postId = clip(raw.id, 80);
+      if (raw.source === "facebook") {
+        // O post precisa ser da página escolhida: "<pageId>_<postId>".
+        if (!new RegExp(`^${pageId}_\\d+$`).test(postId)) {
+          return { error: `${label}: escolha de novo o post (ele é de outra página).` };
+        }
+        post = { source: "facebook", id: postId };
+      } else if (raw.source === "instagram") {
+        if (!/^\d+$/.test(postId)) return { error: `${label}: escolha o post do Instagram.` };
+        post = { source: "instagram", id: postId };
+      } else {
+        return { error: `${label}: escolha o post.` };
+      }
+    } else if (format === "carousel") {
       const rawCards = Array.isArray(item.cards) ? item.cards : [];
       if (rawCards.length < CAROUSEL_MIN_CARDS || rawCards.length > CAROUSEL_MAX_CARDS) {
         return { error: `${label}: o carrossel precisa de ${CAROUSEL_MIN_CARDS} a ${CAROUSEL_MAX_CARDS} cartões.` };
@@ -195,6 +214,7 @@ export async function createCampaignAction(
       headline,
       cta,
       cards,
+      post,
       adName: clip(item.adName, 150) || `${campaignName} - ${index + 1}`,
     });
   }
@@ -283,6 +303,27 @@ export async function uploadAdImageAction(formData: FormData): Promise<UploadIma
   const upload = await uploadAdImage(ctx.area.id, accountRowId, file);
   if (!upload.ok) return { error: upload.error };
   return { hash: upload.hash };
+}
+
+export type PostsState =
+  | { posts: ExistingPost[]; after: string | null; error?: undefined }
+  | { error: string; posts?: undefined; after?: undefined };
+
+/** Lista posts da página (ou do Instagram dela) para "Usar post existente". */
+export async function loadPostsAction(
+  accountId: string,
+  pageId: string,
+  source: PostSource,
+  after: string | null,
+): Promise<PostsState> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error ?? "Não autenticado." };
+  if (!/^\d+$/.test(pageId)) return { error: "Escolha a página do Facebook." };
+  if (source !== "facebook" && source !== "instagram") return { error: "Origem inválida." };
+  const cursor = after && /^[\w=-]{1,400}$/.test(after) ? after : null;
+  const result = await loadExistingPosts(ctx.area.id, String(accountId).slice(0, 64), pageId, source, cursor);
+  if (!result.ok) return { error: result.error };
+  return { posts: result.posts, after: result.after };
 }
 
 /** Duplica uma campanha existente (cópia profunda) com novo nome/orçamento. */

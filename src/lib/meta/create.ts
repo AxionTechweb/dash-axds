@@ -224,6 +224,114 @@ export async function loadAccountAssets(
   };
 }
 
+/* ------------------------------------------------------------ posts existentes */
+
+export type PostSource = "facebook" | "instagram";
+
+export type ExistingPost = {
+  /** Facebook: id do post "<pageId>_<postId>"; Instagram: id da mídia. */
+  id: string;
+  caption: string;
+  picture: string | null;
+  permalink: string | null;
+  createdAt: string | null;
+  /** IMAGE, VIDEO, CAROUSEL_ALBUM (Instagram) ou null (Facebook). */
+  mediaType: string | null;
+};
+
+export type PostsPage = { ok: true; posts: ExistingPost[]; after: string | null } | { ok: false; error: string };
+
+/** Conta do Instagram ligada à página, lida na Meta (nunca vem do navegador). */
+async function pageInstagramId(pageId: string, token: string): Promise<string | null> {
+  const r = await graphGet<{ instagram_business_account?: { id: string } }>(pageId, token, {
+    fields: "instagram_business_account",
+  });
+  return r.ok ? (r.data.instagram_business_account?.id ?? null) : null;
+}
+
+/** Token da página (algumas leituras de post só funcionam com ele). */
+async function pageToken(pageId: string, token: string): Promise<string | null> {
+  const r = await graphGet<{ access_token?: string }>(pageId, token, { fields: "access_token" });
+  return r.ok ? (r.data.access_token ?? null) : null;
+}
+
+/**
+ * Posts publicados da Página do Facebook ou do Instagram ligado a ela, para
+ * virar anúncio ("Usar post existente"). Só leitura. Tenta com o token da conta
+ * de anúncio e, se a Meta recusar, com o token da própria página.
+ */
+export async function loadExistingPosts(
+  areaId: string,
+  accountRowId: string,
+  pageId: string,
+  source: PostSource,
+  after: string | null,
+): Promise<PostsPage> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const { token } = resolved;
+
+  type Paged<T> = { data?: T[]; paging?: { cursors?: { after?: string }; next?: string } };
+  const withFallback = async <T>(path: string, params: Record<string, string>) => {
+    const first = await graphGet<Paged<T>>(path, token, params);
+    if (first.ok) return first;
+    const pt = await pageToken(pageId, token);
+    return pt ? graphGet<Paged<T>>(path, pt, params) : first;
+  };
+  const cursor = (p: Paged<unknown>) => (p.paging?.next ? (p.paging.cursors?.after ?? null) : null);
+  const base: Record<string, string> = { limit: "24", ...(after ? { after } : {}) };
+
+  if (source === "facebook") {
+    type FbPost = { id: string; message?: string; full_picture?: string; permalink_url?: string; created_time?: string };
+    const r = await withFallback<FbPost>(`${pageId}/published_posts`, {
+      ...base,
+      fields: "id,message,full_picture,permalink_url,created_time",
+    });
+    if (!r.ok) return { ok: false, error: `Posts da página: ${r.error}` };
+    return {
+      ok: true,
+      after: cursor(r.data),
+      posts: (r.data.data ?? []).map((p) => ({
+        id: p.id,
+        caption: (p.message ?? "").slice(0, 300),
+        picture: safePictureUrl(p.full_picture),
+        permalink: safePictureUrl(p.permalink_url),
+        createdAt: p.created_time ?? null,
+        mediaType: null,
+      })),
+    };
+  }
+
+  const igId = await pageInstagramId(pageId, token);
+  if (!igId) return { ok: false, error: "Esta página não tem Instagram conectado (ou o token não consegue lê-lo)." };
+  type IgMedia = {
+    id: string;
+    caption?: string;
+    media_type?: string;
+    media_url?: string;
+    thumbnail_url?: string;
+    permalink?: string;
+    timestamp?: string;
+  };
+  const r = await withFallback<IgMedia>(`${igId}/media`, {
+    ...base,
+    fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp",
+  });
+  if (!r.ok) return { ok: false, error: `Posts do Instagram: ${r.error}` };
+  return {
+    ok: true,
+    after: cursor(r.data),
+    posts: (r.data.data ?? []).map((m) => ({
+      id: m.id,
+      caption: (m.caption ?? "").slice(0, 300),
+      picture: safePictureUrl(m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url),
+      permalink: safePictureUrl(m.permalink),
+      createdAt: m.timestamp ?? null,
+      mediaType: m.media_type ?? null,
+    })),
+  };
+}
+
 /* --------------------------------------------------------------------- imagem */
 
 export async function uploadAdImage(
@@ -281,8 +389,10 @@ export type CreateCampaignInput = {
 export type CreativeInput = {
   adName: string;
   primaryText: string;
-  /** "single" = imagem única; "carousel" = cartões em `cards`. */
-  format: "single" | "carousel";
+  /** "single" = imagem única; "carousel" = cartões em `cards`; "post" = post já publicado. */
+  format: "single" | "carousel" | "post";
+  /** Só format "post": de onde vem e o id (FB "<pageId>_<postId>", IG id da mídia). */
+  post: { source: PostSource; id: string } | null;
   headline: string;
   cta: string;
   /** Imagem única (format "single"). */
@@ -424,6 +534,10 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
   const messageLink = dests.includes("whatsapp")
     ? "https://api.whatsapp.com/send"
     : "https://fb.com/messenger_doc/";
+  // Conta do IG da página, lida na Meta, só se algum criativo usa post do Instagram.
+  const igForPosts = input.creatives.some((c) => c.format === "post" && c.post?.source === "instagram")
+    ? await pageInstagramId(input.pageId, token)
+    : null;
   const adSetIds: string[] = [];
   const adIds: string[] = [];
   // Criativo com erro é PULADO e informado — um erro no criativo 40 de 50 não
@@ -453,6 +567,49 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
       // 3) Criativo
       const ctaFor = (link: string | null) =>
         isMessages ? messageCta : { type: item.cta, value: { link } };
+
+      // Post existente: o anúncio usa o post como está (texto, mídia, curtidas e
+      // comentários). Facebook = object_story_id; Instagram = mídia do IG + botão.
+      if (item.format === "post" && item.post) {
+        let postCreative: Record<string, unknown>;
+        if (item.post.source === "facebook") {
+          postCreative = { object_story_id: item.post.id };
+        } else {
+          if (!igForPosts) {
+            skipped.push({ name: label, error: "a página não tem Instagram conectado" });
+            continue;
+          }
+          postCreative = {
+            object_id: input.pageId,
+            instagram_user_id: igForPosts,
+            source_instagram_media_id: item.post.id,
+            call_to_action: ctaFor(input.link),
+          };
+        }
+        const creative = await graphPost<{ id: string }>(`${actId}/adcreatives`, token, {
+          name: item.adName,
+          ...postCreative,
+          url_tags: DEFAULT_URL_TAGS,
+          contextual_multi_ads: MULTI_ADVERTISER_OPT_OUT,
+        });
+        if (!creative.ok) {
+          skipped.push({ name: label, error: creative.error });
+          continue;
+        }
+        const ad = await graphPost<{ id: string }>(`${actId}/ads`, token, {
+          name: item.adName,
+          adset_id: adSet.data.id,
+          creative: { creative_id: creative.data.id },
+          status,
+        });
+        if (!ad.ok) {
+          await graphDelete(creative.data.id, token);
+          skipped.push({ name: label, error: ad.error });
+          continue;
+        }
+        adIds.push(ad.data.id);
+        continue;
+      }
 
       const linkData: Record<string, unknown> =
         item.format === "carousel"

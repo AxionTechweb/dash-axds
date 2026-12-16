@@ -19,10 +19,12 @@ import {
 
 import {
   createCampaignAction,
+  loadPostsAction,
   uploadAdImageAction,
   duplicateCampaignAction,
   type CreateState,
 } from "./actions";
+import type { ExistingPost, PostSource } from "@/lib/meta/create";
 
 type Option = { id: string; name: string };
 type PageOption = Option & {
@@ -246,6 +248,176 @@ function ActivateToggle({
   );
 }
 
+/* ------------------------------------------------------- post já publicado */
+
+type PickedPost = {
+  source: PostSource;
+  id: string;
+  /** Página de onde o post veio — trocar a página invalida a escolha. */
+  pageId: string;
+  picture: string | null;
+  caption: string;
+};
+
+/**
+ * "Usar post existente": lista os posts da Página escolhida ou do Instagram
+ * ligado a ela, com miniatura, e devolve o escolhido.
+ */
+function PostPicker({
+  accountId,
+  page,
+  value,
+  onChange,
+}: {
+  accountId: string;
+  page: PageOption | null;
+  value: PickedPost | null;
+  onChange: (post: PickedPost | null) => void;
+}) {
+  const [source, setSource] = useState<PostSource>(value?.source ?? "facebook");
+  const pageId = page?.id ?? "";
+  const key = `${pageId}:${source}`;
+  // Resultado carregado para uma página+origem; trocar uma delas recarrega.
+  const [data, setData] = useState<{
+    key: string;
+    posts: ExistingPost[];
+    after: string | null;
+    error: string | null;
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    if (!pageId) return;
+    let alive = true;
+    void loadPostsAction(accountId, pageId, source, null).then((r) => {
+      if (!alive) return;
+      setData(
+        r.error !== undefined
+          ? { key, posts: [], after: null, error: r.error }
+          : { key, posts: r.posts, after: r.after, error: null },
+      );
+    });
+    return () => {
+      alive = false;
+    };
+  }, [accountId, pageId, source, key]);
+
+  const current = data?.key === key ? data : null;
+  const loading = Boolean(pageId) && (!current || loadingMore);
+  const posts = current?.posts ?? [];
+  const after = current?.after ?? null;
+  const error = current?.error ?? null;
+
+  const loadMore = async () => {
+    if (!current || !after) return;
+    setLoadingMore(true);
+    const r = await loadPostsAction(accountId, pageId, source, after);
+    setLoadingMore(false);
+    setData(
+      r.error !== undefined
+        ? { ...current, error: r.error }
+        : { key, posts: [...current.posts, ...r.posts], after: r.after, error: null },
+    );
+  };
+
+  if (!page) return <p className="text-xs text-muted-foreground">Escolha a página do Facebook lá em cima para ver os posts.</p>;
+
+  const valid = value && value.pageId === pageId ? value : null;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-4 text-sm">
+        {(
+          [
+            { id: "facebook", label: `Página do Facebook (${page.name})` },
+            { id: "instagram", label: page.instagram ? `Instagram (@${page.instagram.username ?? page.instagram.id})` : "Instagram" },
+          ] as const
+        ).map((s) => (
+          <label key={s.id} className="flex cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              checked={source === s.id}
+              disabled={s.id === "instagram" && !page.instagram}
+              onChange={() => setSource(s.id)}
+              className="size-4 accent-[hsl(var(--primary))]"
+            />
+            {s.label}
+          </label>
+        ))}
+      </div>
+      {!page.instagram ? (
+        <p className="text-xs text-muted-foreground">Esta página não tem Instagram conectado na Meta.</p>
+      ) : null}
+
+      {valid ? (
+        <div className="flex items-start gap-3 rounded-lg border border-[hsl(var(--primary)/0.5)] bg-[hsl(var(--primary)/0.06)] p-2">
+          {valid.picture ? (
+            // eslint-disable-next-line @next/next/no-img-element -- CDN da Meta, URL temporária
+            <img src={valid.picture} alt="" referrerPolicy="no-referrer" className="size-16 shrink-0 rounded object-cover" />
+          ) : null}
+          <div className="min-w-0 flex-1 text-xs">
+            <p className="font-medium">Post escolhido ({valid.source === "facebook" ? "Facebook" : "Instagram"})</p>
+            <p className="line-clamp-3 text-muted-foreground">{valid.caption || "(sem legenda)"}</p>
+          </div>
+          <button type="button" onClick={() => onChange(null)} className="text-xs text-muted-foreground hover:text-destructive">
+            Trocar
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      {!valid ? (
+        <>
+          <div className="grid max-h-96 grid-cols-3 gap-2 overflow-auto sm:grid-cols-4 md:grid-cols-6">
+            {posts.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                title={p.caption}
+                onClick={() => onChange({ source, id: p.id, pageId, picture: p.picture, caption: p.caption })}
+                className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-[hsl(var(--foreground)/0.04)] text-left hover:border-[hsl(var(--primary)/0.6)]"
+              >
+                {p.picture ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- CDN da Meta, URL temporária
+                  <img src={p.picture} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full object-cover" />
+                ) : (
+                  <span className="line-clamp-5 p-2 text-[11px] text-muted-foreground">{p.caption || "(sem imagem)"}</span>
+                )}
+                {p.mediaType === "VIDEO" || p.mediaType === "CAROUSEL_ALBUM" ? (
+                  <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[10px] text-white">
+                    {p.mediaType === "VIDEO" ? "vídeo" : "carrossel"}
+                  </span>
+                ) : null}
+                {p.createdAt ? (
+                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">
+                    {new Date(p.createdAt).toLocaleDateString("pt-BR")}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+          {loading ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" /> Carregando posts…
+            </p>
+          ) : posts.length === 0 && !error ? (
+            <p className="text-xs text-muted-foreground">Nenhum post encontrado.</p>
+          ) : after ? (
+            <Button type="button" variant="ghost" onClick={() => void loadMore()}>
+              Carregar mais
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------- criar do zero */
 
 type CardDraft = {
@@ -258,9 +430,10 @@ type CardDraft = {
 
 type CreativeDraft = {
   key: number;
-  /** Imagem única ou carrossel (cards). */
-  format: "single" | "carousel";
+  /** Imagem única, carrossel (cards) ou post já publicado. */
+  format: "single" | "carousel" | "post";
   file: File | null;
+  post: PickedPost | null;
   primaryText: string;
   headline: string;
   cta: string;
@@ -286,6 +459,7 @@ function newCreative(base?: CreativeDraft, file: File | null = null): CreativeDr
     key: creativeKey,
     format: "single",
     file,
+    post: null,
     // Novo criativo herda os textos do anterior (caso comum: mesma copy, imagem diferente).
     primaryText: base?.primaryText ?? "",
     headline: base?.headline ?? "",
@@ -372,6 +546,10 @@ function CreateCampaignFormInner({
     }
 
     for (const [index, c] of creatives.entries()) {
+      if (c.format === "post" && (!c.post || c.post.pageId !== pageId)) {
+        setUploadError(`Criativo ${index + 1}: escolha o post${c.post ? " de novo (a página mudou)" : ""}.`);
+        return;
+      }
       if (c.format === "single" && !c.file) {
         setUploadError(`Criativo ${index + 1}: escolha a imagem.`);
         return;
@@ -398,7 +576,10 @@ function CreateCampaignFormInner({
     }
 
     // Uma imagem por requisição: fica abaixo do limite de corpo da Vercel.
-    const totalImages = creatives.reduce((n, c) => n + (c.format === "carousel" ? c.cards.length : 1), 0);
+    const totalImages = creatives.reduce(
+      (n, c) => n + (c.format === "carousel" ? c.cards.length : c.format === "post" ? 0 : 1),
+      0,
+    );
     let sent = 0;
     const uploadOne = async (file: File): Promise<string | { error: string }> => {
       sent += 1;
@@ -420,7 +601,9 @@ function CreateCampaignFormInner({
         adName: item.adName,
       };
 
-      if (item.format === "carousel") {
+      if (item.format === "post") {
+        payload.push({ ...base, imageHash: "", cards: [], post: { source: item.post?.source, id: item.post?.id } });
+      } else if (item.format === "carousel") {
         const cards: Record<string, string>[] = [];
         for (const [cardIndex, card] of item.cards.entries()) {
           const hash = await uploadOne(card.file as File);
@@ -671,6 +854,7 @@ function CreateCampaignFormInner({
                 [
                   { id: "single", label: "Imagem única" },
                   { id: "carousel", label: "Carrossel" },
+                  { id: "post", label: "Usar post existente" },
                 ] as const
               ).map((f) => (
                 <label key={f.id} className="flex cursor-pointer items-center gap-2">
@@ -685,7 +869,14 @@ function CreateCampaignFormInner({
               ))}
             </div>
 
-            {item.format === "single" ? (
+            {item.format === "post" ? (
+              <PostPicker
+                accountId={accountId}
+                page={selectedPage}
+                value={item.post}
+                onChange={(post) => update(item.key, { post })}
+              />
+            ) : item.format === "single" ? (
               <div className="space-y-2">
                 <Label htmlFor={`c-image-${item.key}`}>Imagem (JPG ou PNG, até 4 MB)</Label>
                 <Input
@@ -763,6 +954,7 @@ function CreateCampaignFormInner({
                 ) : null}
               </div>
             )}
+            {item.format !== "post" ? (
             <div className="space-y-2">
               <Label htmlFor={`c-text-${item.key}`}>Texto principal</Label>
               <textarea
@@ -775,6 +967,12 @@ function CreateCampaignFormInner({
                 className={TEXTAREA_CLASS}
               />
             </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                O anúncio usa o texto, a mídia, as curtidas e os comentários do próprio post.
+                {item.post?.source === "facebook" ? " Post do Facebook mantém o botão e o link que já tem." : ""}
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {item.format === "single" ? (
                 <div className="space-y-2">
@@ -788,7 +986,7 @@ function CreateCampaignFormInner({
                   />
                 </div>
               ) : null}
-              {!usesMessages ? (
+              {!usesMessages && !(item.format === "post" && item.post?.source === "facebook") ? (
                 <div className="space-y-2">
                   <Label htmlFor={`c-cta-${item.key}`}>Botão</Label>
                   <select
