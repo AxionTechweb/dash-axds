@@ -124,6 +124,10 @@ Guardamos em claro **apenas o necessário para o match** de compra ao visitante:
 - `lead_auto_messages` (D1): telefone e texto da mensagem automática enviada a cada lead
   (trava anti-duplicidade e registro do que saiu).
 
+- `area_documents` + R2 `dash-axds-docs` (Operação › Contratos e NFs): contratos e notas fiscais dos
+  clientes, enviados pela equipe. Podem conter CPF/CNPJ, endereço e valores — por isso só admin vê/baixa,
+  o bucket é privado (sem URL pública) e envio/exclusão vão para o `audit_log`.
+
 Não coletamos mais do que isso. Exibição na UI é **mascarada**. GEO vem dos headers da
 Vercel (país/estado/cidade), sem provedor externo. Nenhum dado é enviado a plataformas
 externas por este sistema.
@@ -379,6 +383,18 @@ a da conta PayT.
   Dias contados do dia da venda em Brasília; valor = bruto − taxa. Método sem regra fica fora (`skipped`).
   Séries do gráfico: cartão, PIX e outros. Título mostra só as plataformas com venda na área. Não segue o
   período do topo. Plataforma nova = uma entrada no registro.
+
+## Contratos e NFs (/contratos, Operação, só admin)
+
+- Contratos e notas fiscais POR ÁREA (cliente). Arquivo no R2 (binding `DOCS`, bucket `dash-axds-docs`,
+  privado), metadados em `area_documents` (migration 0016: tipo contrato/nota_fiscal/outro, nome, nº,
+  data, valor, observação). Chave do objeto `areas/<area_id>/<id>`.
+- Envio por rota própria `POST /api/documentos` (multipart, até 20 MB; server action tem limite de 5 MB):
+  admin + área ativa + Origin do próprio painel. Formato pelos primeiros bytes (`sniffDocType`): PDF, XML de
+  NF-e, PNG, JPG — HTML disfarçado de XML é recusado. Download `GET /api/documentos/<id>` sempre como anexo +
+  `nosniff`. Apagar = server action (filtra por área), remove do R2. Tudo em `audit_log`
+  (`documents.upload` / `documents.delete`). Código em `src/lib/documents/{model,index}.ts`.
+- R2 foi habilitado na conta Cloudflare em 16/12/2026 (plano gratuito: 10 GB).
 
 ## Funil da oferta (/funil)
 

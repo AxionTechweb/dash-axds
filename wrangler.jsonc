@@ -18,6 +18,13 @@
 			"service": "dash-axds"
 		}
 	],
+	// Contratos e NFs (Operação): arquivos privados, sem acesso público.
+	"r2_buckets": [
+		{
+			"binding": "DOCS",
+			"bucket_name": "dash-axds-docs"
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",

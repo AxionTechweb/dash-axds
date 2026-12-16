@@ -1,5 +1,6 @@
 import {
   FileBarChart,
+  FileSignature,
   Flame,
   Gauge,
   Images,
@@ -61,6 +62,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/emails", label: "E-mails", icon: Mail, section: "operacao" },
   { href: "/integracoes", label: "Integrações", icon: Plug, section: "operacao" },
   { href: "/regras", label: "Regras", icon: Zap, section: "operacao" },
+  { href: "/contratos", label: "Contratos e NFs", icon: FileSignature, section: "operacao", adminOnly: true },
   { href: "/configuracoes", label: "Configurações", icon: Settings, section: "operacao" },
   { href: "/uso", label: "Uso e Limites", icon: Gauge, section: "operacao", adminOnly: true },
   { href: "/admin", label: "Admin", icon: ShieldCheck, section: "operacao", adminOnly: true },
