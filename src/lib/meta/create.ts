@@ -166,18 +166,44 @@ export async function loadAccountAssets(
   }>;
   // Com a foto e a conta do Instagram de cada página; se o token não puder ler o
   // IG, cai para foto + id/nome e, por último, só id/nome (senão a lista sumiria).
-  const loadPages = async () => {
-    const withIg = await graphGet<PageEdge>(`${actId}/promote_pages`, token, {
-      fields: "id,name,picture.width(64).height(64){url},instagram_business_account{id,username}",
-      limit: "100",
-    });
-    if (withIg.ok) return withIg;
-    const withPicture = await graphGet<PageEdge>(`${actId}/promote_pages`, token, {
-      fields: "id,name,picture.width(64).height(64){url}",
-      limit: "100",
-    });
-    if (withPicture.ok) return withPicture;
-    return graphGet<PageEdge>(`${actId}/promote_pages`, token, { fields: "id,name", limit: "100" });
+  const pageFieldSets = [
+    "id,name,picture.width(64).height(64){url},instagram_business_account{id,username}",
+    "id,name,picture.width(64).height(64){url}",
+    "id,name",
+  ];
+  const fromEdge = async (edge: string) => {
+    let last: GraphResult<PageEdge> | null = null;
+    for (const fields of pageFieldSets) {
+      last = await graphGet<PageEdge>(edge, token, { fields, limit: "100" });
+      if (last.ok) return last;
+    }
+    return last as GraphResult<PageEdge>;
+  };
+  // promote_pages às vezes volta vazio para usuário do sistema mesmo com a página
+  // atribuída a ele. Aí juntamos as páginas do próprio token (/me/accounts) e as do
+  // portfólio dono da conta (próprias e de clientes), sem repetir.
+  const loadPages = async (): Promise<GraphResult<PageEdge>> => {
+    const promote = await fromEdge(`${actId}/promote_pages`);
+    if (promote.ok && (promote.data.data ?? []).length > 0) return promote;
+
+    const edges = ["me/accounts"];
+    const biz = await graphGet<{ business?: { id: string } }>(actId, token, { fields: "business{id}" });
+    if (biz.ok && biz.data.business?.id) {
+      edges.push(`${biz.data.business.id}/owned_pages`, `${biz.data.business.id}/client_pages`);
+    }
+    const results = await Promise.all(edges.map(fromEdge));
+    const seen = new Set<string>();
+    const merged: NonNullable<PageEdge["data"]> = [];
+    for (const r of results) {
+      if (!r.ok) continue;
+      for (const p of r.data.data ?? []) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        merged.push(p);
+      }
+    }
+    if (merged.length > 0) return { ok: true, data: { data: merged } };
+    return promote;
   };
 
   const [pages, pixels, campaigns] = await Promise.all([
