@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { botReason } from "@/lib/bots";
+
 import { guardCapture, handlePreflight, json, norm, tokenFrom } from "@/lib/capture";
 import { deviceOf, pageKey } from "@/lib/heatmap/calc";
 import { isHeatmapEnabled, recordHeatView } from "@/lib/heatmap";
@@ -52,6 +54,9 @@ export async function POST(request: Request) {
   const guard = await guardCapture(request, token, "heat", 120, 60);
   if (!guard.ok) return guard.response;
   const { area, headers } = guard;
+
+  // Robô (revisão da Meta, centro de dados): não grava e não manda para a CAPI.
+  if (botReason(guard.ctx)) return json({ ok: true, ignored: "bot" }, 200, headers);
 
   if (!(await isHeatmapEnabled(area.id))) return json({ ok: true, skipped: "disabled" }, 200, headers);
 

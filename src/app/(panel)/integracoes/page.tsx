@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { getCapiSettings, listCapiEvents } from "@/lib/capi";
+import { getCapiSettings } from "@/lib/capi";
 import {
   getLatestLeadForPreview,
   getLeadMessageSettings,
@@ -147,10 +147,7 @@ export default async function IntegracoesPage() {
     listLeadMessageLog(activeArea.id),
     getLeadgenWebhook(activeArea.id),
   ]);
-  const [capi, capiLog] = await Promise.all([
-    getCapiSettings(activeArea.id),
-    listCapiEvents(activeArea.id),
-  ]);
+  const capi = await getCapiSettings(activeArea.id);
 
   const metaOn = accounts.some((a) => a.hasToken);
   const checkoutOn = configured.length > 0;
@@ -315,23 +312,6 @@ export default async function IntegracoesPage() {
           hasToken={capi.hasToken}
           testEventCode={capi.testEventCode}
           mirrorBrowser={capi.mirrorBrowser}
-          summary={Object.entries(capiLog.summary).map(([event, c]) => ({ event, ...c }))}
-          events={capiLog.events.map((e) => ({
-            id: e.id,
-            eventName: e.event_name,
-            status: e.status,
-            error: e.error,
-            transactionId: e.transaction_id,
-            createdAt: e.created_at,
-            pageUrl: e.page_url,
-            utm: {
-              source: e.utm_source,
-              medium: e.utm_medium,
-              campaign: e.utm_campaign,
-              content: e.utm_content,
-            },
-            referrer: e.referrer,
-          }))}
         />
       </Card>
 

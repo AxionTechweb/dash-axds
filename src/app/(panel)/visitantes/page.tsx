@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { KpiCard } from "@/components/panel/kpi-card";
 import { Card, SectionHeading } from "@/components/ui/card";
 import { getActiveArea } from "@/lib/areas";
+import { getCapiSettings, listCapiEvents } from "@/lib/capi";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import { resolvePeriod } from "@/lib/period";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 import type { BreakdownRow } from "@/lib/visitors/calc";
 import { getVisitorsReport } from "@/lib/visitors";
 
+import { CapiLog } from "./capi-log";
 import { VisitorsChart } from "./visitors-chart";
 
 export const metadata: Metadata = { title: "Visitantes" };
@@ -128,10 +130,13 @@ export default async function VisitantesPage({ searchParams }: { searchParams: P
     );
   }
 
-  const [report, settings] = await Promise.all([
+  const [report, settings, capi, capiLog] = await Promise.all([
     getVisitorsReport(area.id, period.from, period.to),
     getSettings(area.id),
+    getCapiSettings(area.id),
+    listCapiEvents(area.id),
   ]);
+  const capiReady = Boolean(capi.pixelId && capi.hasToken);
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const s = report.summary;
   const change =
@@ -215,6 +220,39 @@ export default async function VisitantesPage({ searchParams }: { searchParams: P
           currency={currency}
         />
       </div>
+
+      {capiReady ? (
+        <Card className="space-y-4 p-6">
+          <div>
+            <p className="micro-label">API de Conversões da Meta · registro de envios</p>
+            <p className="mt-1 text-sm text-muted-foreground/80">
+              Cada visita e clique para o checkout que saiu para a Meta, com a origem do visitante. Não segue o período do
+              topo: são os últimos envios e a contagem das últimas 24 h. Visitas de robôs (revisão da Meta, centros de
+              dados) não entram. Configuração em Integrações.
+            </p>
+          </div>
+          <CapiLog
+            enabled={capi.enabled}
+            summary={Object.entries(capiLog.summary).map(([event, c]) => ({ event, ...c }))}
+            events={capiLog.events.map((e) => ({
+              id: e.id,
+              eventName: e.event_name,
+              status: e.status,
+              error: e.error,
+              transactionId: e.transaction_id,
+              createdAt: e.created_at,
+              pageUrl: e.page_url,
+              utm: {
+                source: e.utm_source,
+                medium: e.utm_medium,
+                campaign: e.utm_campaign,
+                content: e.utm_content,
+              },
+              referrer: e.referrer,
+            }))}
+          />
+        </Card>
+      ) : null}
     </div>
   );
 }

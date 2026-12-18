@@ -1,5 +1,7 @@
 import "server-only";
 
+import { z } from "zod";
+
 import { corsHeaders, isOriginAllowed } from "@/lib/cors";
 import { getRequestContext, type RequestContext } from "@/lib/geo";
 import { resolveAreaByToken, type PublicArea } from "@/lib/public-area";
@@ -106,4 +108,32 @@ export async function handlePreflight(request: Request): Promise<Response> {
   }
 
   return new Response(null, { status: 204, headers: corsHeaders(origin) });
+}
+
+/**
+ * Texto de metadado (UTM, URL) que é CORTADO em `max`, nunca recusado: rejeitar
+ * o evento inteiro por uma UTM comprida perderia a visita. Acima de 16 KB é
+ * lixo e o payload inteiro é recusado.
+ */
+export function clippedText(max: number) {
+  return z
+    .string()
+    .max(16_384)
+    .transform((s) => s.slice(0, max))
+    .optional()
+    .nullable();
+}
+
+/**
+ * Cookie da Meta (_fbp/_fbc). Não pode ser cortado (vira outro clique), então
+ * acima de 1024 caracteres vira null. O _fbc carrega o fbclid inteiro, que no
+ * Instagram passa fácil de 200 caracteres.
+ */
+export function metaCookie() {
+  return z
+    .string()
+    .max(16_384)
+    .transform((s) => (s.length <= 1024 ? s : null))
+    .optional()
+    .nullable();
 }

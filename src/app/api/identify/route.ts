@@ -1,7 +1,10 @@
 import { after } from "next/server";
 import { z } from "zod";
 
+import { botReason } from "@/lib/bots";
+
 import {
+  clippedText,
   guardCapture,
   handlePreflight,
   json,
@@ -36,12 +39,12 @@ const IdentifySchema = z.object({
   email: z.string().max(320).optional().nullable(),
   telefone: z.string().max(32).optional().nullable(),
   nome: z.string().max(120).optional().nullable(),
-  utm_source: z.string().max(255).optional().nullable(),
-  utm_medium: z.string().max(255).optional().nullable(),
-  utm_campaign: z.string().max(255).optional().nullable(),
-  utm_term: z.string().max(255).optional().nullable(),
-  utm_content: z.string().max(255).optional().nullable(),
-  referrer: z.string().max(2048).optional().nullable(),
+  utm_source: clippedText(255),
+  utm_medium: clippedText(255),
+  utm_campaign: clippedText(255),
+  utm_term: clippedText(255),
+  utm_content: clippedText(255),
+  referrer: clippedText(2048),
   // Envio de FORMULÁRIO do site (tracker.lead): vira lead na aba Leads.
   lead: z
     .object({
@@ -79,6 +82,13 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
 
   const { area, ctx, headers } = guard;
+
+  // Robô (revisão da Meta, centro de dados) não vira visitante. Quem mandou
+  // contato/formulário passa mesmo assim: um lead real atrás de VPN não se perde.
+  const bot = botReason(ctx);
+  if (bot && !norm(body.email) && !norm(body.telefone) && !body.lead) {
+    return json({ ok: true, ignored: "bot" }, 200, headers);
+  }
 
   // Aceita o id vindo do cliente só se tiver o formato esperado; senão gera.
   const incoming = norm(body.userId);

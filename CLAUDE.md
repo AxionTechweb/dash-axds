@@ -218,6 +218,15 @@ migra os dados e remove as colunas.
 - **IP/user-agent/GEO vêm do SERVIDOR** (headers `x-forwarded-for`, `x-vercel-ip-*`),
   nunca do que o cliente enviar.
 - Rate limit: `identify` 120/min e `event` 300/min, por área + IP.
+- **Robôs não viram visita** (`src/lib/bots.ts`, puro): `identify`, `event` e `heat` respondem
+  `{ok:true, ignored:"bot"}` sem gravar (e sem PageView para a CAPI) quando o user-agent é de robô, o ASN
+  da Cloudflare é de centro de dados/nuvem (Meta, AWS, Google, Azure…) ou o IP é da Meta (2a03:2880::/32 e
+  faixas IPv4). É a Meta abrindo o link do anúncio para revisar. `identify` com e-mail/telefone/formulário
+  passa mesmo assim (lead atrás de VPN não se perde).
+- **Metadados cortados, nunca recusados** (`clippedText`/`metaCookie` em `src/lib/capture.ts`): UTMs e URLs
+  são cortadas no limite; `_fbc`/`_fbp` até 1024 caracteres (acima vira null). Antes o `_fbc` com mais de
+  128 recusava o evento inteiro — e o fbclid do Instagram passa disso, então quase toda visita de anúncio
+  perdia o page_view.
 
 ## Atribuição por anúncio (ad_id) — sempre por ID exato
 

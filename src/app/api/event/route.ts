@@ -1,12 +1,16 @@
 import { after } from "next/server";
 import { z } from "zod";
 
+import { botReason } from "@/lib/bots";
+
 import { sendWebEvent } from "@/lib/capi";
 
 import {
+  clippedText,
   guardCapture,
   handlePreflight,
   json,
+  metaCookie,
   norm,
   tokenFrom,
 } from "@/lib/capture";
@@ -29,16 +33,16 @@ const EventSchema = z.object({
   userId: z.string().max(64),
   // Nome do evento: minúsculas, números e underscore.
   eventName: z.string().regex(/^[a-z0-9_]{1,40}$/, "evento inválido"),
-  utm_source: z.string().max(255).optional().nullable(),
-  utm_medium: z.string().max(255).optional().nullable(),
-  utm_campaign: z.string().max(255).optional().nullable(),
-  utm_term: z.string().max(255).optional().nullable(),
-  utm_content: z.string().max(255).optional().nullable(),
+  utm_source: clippedText(255),
+  utm_medium: clippedText(255),
+  utm_campaign: clippedText(255),
+  utm_term: clippedText(255),
+  utm_content: clippedText(255),
   // URL da página onde o evento aconteceu, e os cookies próprios da Meta
   // (_fbp/_fbc) — mandados por captura via GTM que não usa o track.js.
-  page_url: z.string().max(2048).optional().nullable(),
-  fbp: z.string().max(128).optional().nullable(),
-  fbc: z.string().max(128).optional().nullable(),
+  page_url: clippedText(2048),
+  fbp: metaCookie(),
+  fbc: metaCookie(),
   // Id do evento gerado na página: o mesmo no pixel do navegador e na CAPI,
   // para a Meta deduplicar.
   event_id: z.string().regex(/^[A-Za-z0-9_.:-]{8,64}$/).optional().nullable(),
@@ -72,6 +76,9 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
 
   const { area, ctx, headers } = guard;
+
+  // Robô (revisão da Meta, centro de dados): não grava e não manda para a CAPI.
+  if (botReason(guard.ctx)) return json({ ok: true, ignored: "bot" }, 200, headers);
 
   const admin = createAdminClient();
   const { error } = await admin.rpc("log_event", {

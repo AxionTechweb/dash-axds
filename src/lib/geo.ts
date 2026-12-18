@@ -18,9 +18,11 @@ export type RequestContext = {
   geoCountry: string | null;
   geoRegion: string | null;
   geoCity: string | null;
+  /** Rede de origem (ASN) segundo a Cloudflare: separa provedor de casa/celular de centro de dados. */
+  asn: number | null;
 };
 
-type CfGeo = { country?: string; regionCode?: string; city?: string };
+type CfGeo = { country?: string; regionCode?: string; city?: string; asn?: number };
 
 function cfGeo(): CfGeo {
   try {
@@ -60,5 +62,6 @@ export function getRequestContext(headers: Headers): RequestContext {
     geoCountry: country && /^[A-Z]{2}$/.test(country) && country !== "XX" && country !== "T1" ? country : null,
     geoRegion: cf.regionCode ?? headers.get("x-vercel-ip-country-region"),
     geoCity: cf.city ?? decode(headers.get("x-vercel-ip-city")),
+    asn: typeof cf.asn === "number" ? cf.asn : null,
   };
 }

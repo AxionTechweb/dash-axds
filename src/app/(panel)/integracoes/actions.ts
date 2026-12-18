@@ -999,7 +999,7 @@ export async function retryCapiFailures(_prev: FormState): Promise<FormState> {
   if ("error" in ctx) return { error: ctx.error };
   try {
     const { retried, sent } = await retryFailedCapi(ctx.area.id);
-    revalidatePath("/integracoes");
+    revalidatePath("/visitantes");
     if (retried === 0) return { ok: "Nenhuma falha para reenviar." };
     return { ok: `${sent} de ${retried} reenviado(s) com sucesso.` };
   } catch (err) {
