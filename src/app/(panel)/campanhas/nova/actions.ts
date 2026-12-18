@@ -156,6 +156,8 @@ export async function createCampaignAction(
     const isHash = (value: string) => /^[a-f0-9]{16,64}$/i.test(value);
     const format = item.format === "carousel" ? "carousel" : item.format === "post" ? "post" : "single";
     const imageHash = clip(item.imageHash, 100);
+    const videoId = format === "single" ? clip(item.videoId, 40) || null : null;
+    if (videoId && !/^\d+$/.test(videoId)) return { error: `${label}: vídeo inválido, envie de novo.` };
     const primaryText = clip(item.primaryText, 2000);
     const headline = clip(item.headline, 255);
     const cta = clip(item.cta, 30);
@@ -203,13 +205,14 @@ export async function createCampaignAction(
         });
       }
     } else {
-      if (!isHash(imageHash)) return { error: `${label}: envie a imagem.` };
+      if (!isHash(imageHash)) return { error: `${label}: envie ${videoId ? "o vídeo" : "a imagem"}.` };
       if (!headline) return { error: `${label}: escreva o título.` };
     }
 
     creatives.push({
       format,
       imageHash,
+      videoId,
       primaryText,
       headline,
       cta,

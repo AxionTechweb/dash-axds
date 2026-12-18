@@ -429,6 +429,119 @@ export async function uploadAdImage(
   return { ok: true, hash };
 }
 
+/* ---------------------------------------------------------------------- vídeo */
+
+/** Maior vídeo aceito pelo painel (a Meta aceita até 4 GB; subimos em partes). */
+export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+/** Maior parte que a rota aceita numa requisição (o Worker guarda a parte em memória). */
+export const MAX_VIDEO_CHUNK_BYTES = 95 * 1024 * 1024;
+
+export type VideoUploadStep =
+  | { ok: true; videoId: string | null; sessionId: string | null; start: number; end: number }
+  | { ok: false; error: string };
+
+type VideoPhaseResponse = {
+  video_id?: string;
+  upload_session_id?: string;
+  start_offset?: string;
+  end_offset?: string;
+  success?: boolean;
+};
+
+/**
+ * Upload em partes da Meta (`/act_x/advideos`, upload_phase start → transfer →
+ * finish). A Meta decide o tamanho de cada parte (start/end_offset); o navegador
+ * manda exatamente aquele pedaço do arquivo, então o vídeo nunca passa inteiro
+ * por uma requisição só.
+ */
+export async function videoUploadStart(
+  areaId: string,
+  accountRowId: string,
+  fileSize: number,
+): Promise<VideoUploadStep> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const form = new FormData();
+  form.set("upload_phase", "start");
+  form.set("file_size", String(fileSize));
+  const r = await graphPost<VideoPhaseResponse>(`${resolved.actId}/advideos`, resolved.token, form);
+  if (!r.ok) return { ok: false, error: r.error };
+  if (!r.data.video_id || !r.data.upload_session_id) {
+    return { ok: false, error: "A Meta não abriu o envio do vídeo." };
+  }
+  return {
+    ok: true,
+    videoId: r.data.video_id,
+    sessionId: r.data.upload_session_id,
+    start: Number(r.data.start_offset ?? 0),
+    end: Number(r.data.end_offset ?? 0),
+  };
+}
+
+export async function videoUploadTransfer(
+  areaId: string,
+  accountRowId: string,
+  sessionId: string,
+  start: number,
+  chunk: Blob,
+): Promise<VideoUploadStep> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const form = new FormData();
+  form.set("upload_phase", "transfer");
+  form.set("upload_session_id", sessionId);
+  form.set("start_offset", String(start));
+  form.set("video_file_chunk", chunk, "chunk");
+  const r = await graphPost<VideoPhaseResponse>(`${resolved.actId}/advideos`, resolved.token, form);
+  if (!r.ok) return { ok: false, error: r.error };
+  return {
+    ok: true,
+    videoId: null,
+    sessionId,
+    start: Number(r.data.start_offset ?? 0),
+    end: Number(r.data.end_offset ?? 0),
+  };
+}
+
+export async function videoUploadFinish(
+  areaId: string,
+  accountRowId: string,
+  sessionId: string,
+  title: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const form = new FormData();
+  form.set("upload_phase", "finish");
+  form.set("upload_session_id", sessionId);
+  form.set("title", title.slice(0, 200));
+  const r = await graphPost<VideoPhaseResponse>(`${resolved.actId}/advideos`, resolved.token, form);
+  if (!r.ok) return { ok: false, error: r.error };
+  if (r.data.success === false) return { ok: false, error: "A Meta não concluiu o envio do vídeo." };
+  return { ok: true };
+}
+
+/**
+ * Espera a Meta terminar de processar o vídeo (o criativo falha antes disso).
+ * Devolve null quando está pronto, ou a mensagem de erro/tempo esgotado.
+ */
+async function waitVideoReady(videoId: string, token: string, maxMs = 150_000): Promise<string | null> {
+  const deadline = Date.now() + maxMs;
+  let delay = 2_000;
+  for (;;) {
+    const r = await graphGet<{ status?: { video_status?: string } }>(videoId, token, { fields: "status" });
+    if (!r.ok) return r.error;
+    const status = r.data.status?.video_status;
+    if (status === "ready") return null;
+    if (status === "error") return "a Meta não conseguiu processar o vídeo (formato ou arquivo com problema)";
+    if (Date.now() + delay > deadline) {
+      return "a Meta ainda está processando o vídeo; tente criar de novo em alguns minutos";
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    delay = Math.min(delay + 2_000, 8_000);
+  }
+}
+
 /* -------------------------------------------------------------- criar campanha */
 
 export type CreateCampaignInput = {
@@ -467,8 +580,10 @@ export type CreativeInput = {
   post: { source: PostSource; id: string } | null;
   headline: string;
   cta: string;
-  /** Imagem única (format "single"). */
+  /** Imagem única (format "single"); com vídeo, é a capa do vídeo. */
   imageHash: string;
+  /** Vídeo já enviado à Meta (format "single"); null = anúncio de imagem. */
+  videoId: string | null;
   /** Carrossel: 2 a 10 cartões (limite da Meta). */
   cards: CarouselCard[];
 };
@@ -683,6 +798,27 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
         continue;
       }
 
+      // Vídeo único: video_data no lugar de link_data (capa = imageHash).
+      if (item.format === "single" && item.videoId) {
+        const notReady = await waitVideoReady(item.videoId, token);
+        if (notReady) {
+          skipped.push({ name: label, error: notReady });
+          continue;
+        }
+      }
+      const videoData: Record<string, unknown> | null =
+        item.format === "single" && item.videoId
+          ? {
+              video_id: item.videoId,
+              image_hash: item.imageHash,
+              message: item.primaryText,
+              title: item.headline,
+              call_to_action: isMessages
+                ? { ...messageCta, value: { ...messageCta.value, link: messageLink } }
+                : ctaFor(input.link),
+            }
+          : null;
+
       const linkData: Record<string, unknown> =
         item.format === "carousel"
           ? {
@@ -716,7 +852,7 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
         name: item.adName,
         object_story_spec: {
           page_id: input.pageId,
-          link_data: linkData,
+          ...(videoData ? { video_data: videoData } : { link_data: linkData }),
           // Instagram como destino exige a conta do IG no criativo.
           ...(isMessages && dests.includes("instagram") && input.instagramUserId
             ? { instagram_user_id: input.instagramUserId }

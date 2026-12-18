@@ -526,7 +526,10 @@ Sem CLI: cole `supabase/setup.sql` no SQL Editor (aplica tudo) e depois
 
 - `src/lib/meta/create.ts`: cria campanha → conjunto → criativo → anúncio (objetivos: vendas, lead,
   tráfego, WhatsApp) e duplica campanha existente (`/{id}/copies`, deep_copy). Se um passo falha,
-  apaga a campanha criada (nunca deixa meia-campanha). Só imagem (JPG/PNG até 4 MB); vídeo não.
+  apaga a campanha criada (nunca deixa meia-campanha). Imagem (JPG/PNG até 4 MB) ou vídeo (MP4/MOV até
+  1 GB, só no formato único): o vídeo sobe em partes por `POST /api/meta/video` (start/transfer/finish do
+  `/advideos`, tamanho de cada parte decidido pela Meta), a capa é um quadro do vídeo gerado no navegador e
+  enviado como imagem, e o criativo (`video_data`) só é criado quando a Meta termina de processar (até 150 s).
 - Páginas, pixels e campanhas vêm da própria conta (`promote_pages`, `adspixels`, `campaigns`).
 - Criada PAUSADA; "Ativar assim que criar" exige confirmação e tudo vai para `audit_log`
   (`meta.create_campaign` / `meta.duplicate_campaign`). Público fixo: Brasil, idade e gênero.

@@ -686,6 +686,117 @@ function PostPicker({
 
 /* ------------------------------------------------------------- criar do zero */
 
+const MEDIA_ACCEPT = "image/jpeg,image/png,video/mp4,video/quicktime";
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
+
+function isVideoFile(file: File): boolean {
+  return file.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(file.name);
+}
+
+function formatSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+}
+
+/** null = arquivo aceito; senão, o motivo. */
+function mediaProblem(file: File): string | null {
+  if (isVideoFile(file)) {
+    return file.size > MAX_VIDEO_SIZE ? "o vídeo passa de 1 GB. Comprima e tente de novo." : null;
+  }
+  if (!["image/jpeg", "image/png"].includes(file.type)) return "envie JPG, PNG, MP4 ou MOV.";
+  return file.size > MAX_IMAGE_SIZE ? "a imagem passa de 4 MB. Comprima e tente de novo." : null;
+}
+
+/** Capa do anúncio de vídeo: um quadro de ~1 s do próprio vídeo, em JPG (lado maior até 1280 px). */
+async function videoThumbnail(file: File): Promise<File | null> {
+  // Navegador que não decodifica o vídeo nunca dispara os eventos: desiste em 20 s.
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 20_000));
+  return Promise.race([grabFrame(file), timeout]);
+}
+
+async function grabFrame(file: File): Promise<File | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.src = url;
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error("video"));
+    });
+    video.currentTime = Math.min(1, (video.duration || 0) / 2);
+    await new Promise<void>((resolve, reject) => {
+      video.onseeked = () => resolve();
+      video.onerror = () => reject(new Error("video"));
+    });
+    const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    return blob ? new File([blob], "capa.jpg", { type: "image/jpeg" }) : null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+type VideoStep = { ok?: boolean; error?: string; videoId?: string | null; sessionId?: string | null; start?: number; end?: number };
+
+async function videoPhase(fields: Record<string, string | Blob>): Promise<VideoStep> {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  try {
+    const response = await fetch("/api/meta/video", { method: "POST", body: form });
+    const body = (await response.json().catch(() => null)) as VideoStep | null;
+    if (!body) return { error: `falha no envio do vídeo (HTTP ${response.status}).` };
+    return body;
+  } catch {
+    return { error: "a conexão caiu no envio do vídeo. Tente de novo." };
+  }
+}
+
+/** Sobe o vídeo para a conta em partes (a Meta decide o tamanho de cada uma). */
+async function uploadVideo(
+  accountId: string,
+  file: File,
+  title: string,
+  onProgress: (pct: number) => void,
+): Promise<{ videoId: string } | { error: string }> {
+  const started = await videoPhase({ phase: "start", accountId, fileSize: String(file.size) });
+  if (!started.ok || !started.videoId || !started.sessionId) return { error: started.error ?? "a Meta não abriu o envio." };
+  const { videoId, sessionId } = started;
+  let start = started.start ?? 0;
+  let end = started.end ?? 0;
+  onProgress(0);
+  while (start < end) {
+    let step: VideoStep = {};
+    // Até 3 tentativas por parte: uma queda de rede não perde o vídeo inteiro.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      step = await videoPhase({
+        phase: "transfer",
+        accountId,
+        sessionId,
+        start: String(start),
+        chunk: file.slice(start, end),
+      });
+      if (step.ok) break;
+    }
+    if (!step.ok) return { error: step.error ?? "falha no envio do vídeo." };
+    start = step.start ?? end;
+    end = step.end ?? end;
+    onProgress(Math.min(99, Math.round((start / file.size) * 100)));
+  }
+  const finished = await videoPhase({ phase: "finish", accountId, sessionId, title });
+  if (!finished.ok) return { error: finished.error ?? "a Meta não concluiu o envio." };
+  onProgress(100);
+  return { videoId };
+}
+
 type CardDraft = {
   key: number;
   file: File | null;
@@ -817,8 +928,15 @@ function CreateCampaignFormInner({
         return;
       }
       if (c.format === "single" && !c.file) {
-        setUploadError(`Criativo ${index + 1}: escolha a imagem.`);
+        setUploadError(`Criativo ${index + 1}: escolha a imagem ou o vídeo.`);
         return;
+      }
+      if (c.format === "single" && c.file) {
+        const problem = mediaProblem(c.file);
+        if (problem) {
+          setUploadError(`Criativo ${index + 1}: ${problem}`);
+          return;
+        }
       }
       if (c.format === "carousel") {
         if (c.cards.length < CAROUSEL_MIN_CARDS || c.cards.length > CAROUSEL_MAX_CARDS) {
@@ -847,9 +965,11 @@ function CreateCampaignFormInner({
       0,
     );
     let sent = 0;
-    const uploadOne = async (file: File): Promise<string | { error: string }> => {
-      sent += 1;
-      setProgress(`Enviando imagem ${sent} de ${totalImages}…`);
+    const uploadOne = async (file: File, silent = false): Promise<string | { error: string }> => {
+      if (!silent) {
+        sent += 1;
+        setProgress(`Enviando mídia ${sent} de ${totalImages}…`);
+      }
       const upload = new FormData();
       upload.set("accountId", accountId);
       upload.set("image", file);
@@ -881,6 +1001,33 @@ function CreateCampaignFormInner({
           cards.push({ imageHash: hash, headline: card.headline, description: card.description, link: card.link });
         }
         payload.push({ ...base, imageHash: "", cards });
+      } else if (isVideoFile(item.file as File)) {
+        // Vídeo: capa (um quadro do próprio vídeo) + envio em partes para a Meta.
+        const file = item.file as File;
+        sent += 1;
+        const label = `Enviando vídeo ${sent} de ${totalImages}`;
+        setProgress(`${label}: preparando a capa…`);
+        const thumb = await videoThumbnail(file);
+        if (!thumb) {
+          setProgress(null);
+          setUploadError(`Criativo ${index + 1}: não consegui ler o vídeo neste navegador. Tente MP4 (H.264).`);
+          return;
+        }
+        const hash = await uploadOne(thumb, true);
+        if (typeof hash !== "string") {
+          setProgress(null);
+          setUploadError(`Criativo ${index + 1} (capa do vídeo): ${hash.error}`);
+          return;
+        }
+        const video = await uploadVideo(accountId, file, item.adName || file.name, (pct) =>
+          setProgress(`${label}: ${pct}%`),
+        );
+        if ("error" in video) {
+          setProgress(null);
+          setUploadError(`Criativo ${index + 1}: ${video.error}`);
+          return;
+        }
+        payload.push({ ...base, imageHash: hash, videoId: video.videoId, cards: [] });
       } else {
         const hash = await uploadOne(item.file as File);
         if (typeof hash !== "string") {
@@ -1118,7 +1265,7 @@ function CreateCampaignFormInner({
             <div className="flex gap-4 text-sm">
               {(
                 [
-                  { id: "single", label: "Imagem única" },
+                  { id: "single", label: "Imagem ou vídeo" },
                   { id: "carousel", label: "Carrossel" },
                   { id: "post", label: "Usar post existente" },
                 ] as const
@@ -1146,14 +1293,21 @@ function CreateCampaignFormInner({
               />
             ) : item.format === "single" ? (
               <div className="space-y-2">
-                <Label htmlFor={`c-image-${item.key}`}>Imagem (JPG ou PNG, até 4 MB)</Label>
+                <Label htmlFor={`c-image-${item.key}`}>
+                  Imagem (JPG ou PNG, até 4 MB) ou vídeo (MP4 ou MOV, até 1 GB)
+                </Label>
                 <Input
                   id={`c-image-${item.key}`}
                   type="file"
-                  accept="image/jpeg,image/png"
+                  accept={MEDIA_ACCEPT}
                   onChange={(event) => update(item.key, { file: event.target.files?.[0] ?? null })}
                 />
-                {item.file ? <p className="text-xs text-muted-foreground">{item.file.name}</p> : null}
+                {item.file ? (
+                  <p className="text-xs text-muted-foreground">
+                    {isVideoFile(item.file) ? "Vídeo: " : ""}
+                    {item.file.name} · {formatSize(item.file.size)}
+                  </p>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-2">
@@ -1294,10 +1448,10 @@ function CreateCampaignFormInner({
           </Button>
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
             <ImagePlus className="size-4" />
-            Adicionar várias imagens de uma vez
+            Adicionar várias imagens ou vídeos de uma vez
             <input
               type="file"
-              accept="image/jpeg,image/png"
+              accept={MEDIA_ACCEPT}
               multiple
               className="sr-only"
               onChange={(event) => {
