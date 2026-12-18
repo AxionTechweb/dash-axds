@@ -22,6 +22,8 @@ import { CampaignsTable, type TableRow } from "./campaigns-table";
 
 export const metadata: Metadata = { title: "Campanhas" };
 
+const DISPLAY_CURRENCIES = ["BRL", "USD", "EUR"];
+
 const LEVELS: { key: MetaLevel; label: string }[] = [
   { key: "campaign", label: "Campanhas" },
   { key: "adset", label: "Conjuntos" },
@@ -37,6 +39,8 @@ type SearchParams = {
   account?: string;
   q?: string;
   status?: string;
+  /** Símbolo de moeda das métricas (só exibição, sem conversão): BRL, USD ou EUR. */
+  moeda?: string;
   /** ID da campanha em modo drill-down (ver CampaignFilters) — quando presente, substitui as abas de nível pela visão campanha + conjuntos + anúncios dela. */
   campaign?: string;
 };
@@ -73,7 +77,10 @@ export default async function CampanhasPage({
   }
 
   const settings = await getSettings(activeArea.id);
-  const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  // Moeda real da área (orçamento é editado nela) e a escolhida no filtro para
+  // EXIBIR as métricas — troca só o símbolo, os números não são convertidos.
+  const accountCurrency = settings?.currency ?? DEFAULT_SETTINGS.currency;
+  const currency = DISPLAY_CURRENCIES.includes(params.moeda ?? "") ? (params.moeda as string) : accountCurrency;
   const taxRate = Number(settings?.tax_rate ?? DEFAULT_SETTINGS.tax_rate);
 
   const drillDownCampaignId = params.campaign || null;
@@ -358,7 +365,7 @@ export default async function CampanhasPage({
         </div>
       </div>
 
-      <CampaignFilters accounts={accounts} campaignOptions={campaignOptions} />
+      <CampaignFilters accounts={accounts} campaignOptions={campaignOptions} currency={currency} />
 
       {!meta.configured ? (
         <Card className="flex items-start gap-3 p-4">
@@ -395,6 +402,7 @@ export default async function CampanhasPage({
             <CampaignsTable
               rows={drillDown.campaignRow ? [drillDown.campaignRow] : []}
               currency={currency}
+              budgetCurrency={accountCurrency}
               canEdit={meta.configured}
             />
           </Card>
@@ -408,6 +416,7 @@ export default async function CampanhasPage({
             <CampaignsTable
               rows={drillDown.adsetRows}
               currency={currency}
+              budgetCurrency={accountCurrency}
               canEdit={meta.configured}
             />
           </Card>
@@ -421,6 +430,7 @@ export default async function CampanhasPage({
             <CampaignsTable
               rows={drillDown.adRows}
               currency={currency}
+              budgetCurrency={accountCurrency}
               canEdit={meta.configured}
             />
           </Card>
@@ -430,6 +440,7 @@ export default async function CampanhasPage({
           <CampaignsTable
             rows={rows}
             currency={currency}
+            budgetCurrency={accountCurrency}
             canEdit={meta.configured}
           />
         </Card>

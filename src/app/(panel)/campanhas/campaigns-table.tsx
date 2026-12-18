@@ -408,10 +408,14 @@ const PAGE_SIZE = 25;
 export function CampaignsTable({
   rows,
   currency,
+  budgetCurrency,
   canEdit,
 }: {
   rows: TableRow[];
+  /** Símbolo usado para exibir as métricas (filtro de moeda). */
   currency: string;
+  /** Moeda real da conta: é nela que o novo orçamento é digitado. */
+  budgetCurrency: string;
   canEdit: boolean;
 }) {
   const { fullOrder, hiddenIds, activeColumnIds, setPrefs, resetToDefault } =
@@ -577,7 +581,7 @@ export function CampaignsTable({
 
                     {canEdit ? (
                       <td className="px-3 py-2">
-                        <RowActions row={row} currency={currency} />
+                        <RowActions row={row} currency={budgetCurrency} />
                       </td>
                     ) : null}
                   </tr>

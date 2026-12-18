@@ -9,6 +9,8 @@ export function formatCurrency(value: number, currency = "BRL"): string {
   return new Intl.NumberFormat(LOCALE, {
     style: "currency",
     currency,
+    // "$ 10,00" em vez de "US$ 10,00"; o real continua "R$".
+    currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);

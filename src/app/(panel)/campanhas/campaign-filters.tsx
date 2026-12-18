@@ -12,9 +12,12 @@ export type CampaignOption = { id: string; name: string };
 export function CampaignFilters({
   accounts,
   campaignOptions,
+  currency,
 }: {
   accounts: { id: string; label: string }[];
   campaignOptions: CampaignOption[];
+  /** Moeda em que as métricas estão sendo exibidas agora. */
+  currency: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -109,6 +112,18 @@ export function CampaignFilters({
         <option value="all">Todos os status</option>
         <option value="active">Ativo</option>
         <option value="paused">Pausado</option>
+      </select>
+
+      <select
+        aria-label="Moeda das métricas"
+        title="Troca só o símbolo das métricas; os valores não são convertidos."
+        className={selectClass}
+        defaultValue={currency}
+        onChange={(e) => apply("moeda", e.currentTarget.value)}
+      >
+        <option value="BRL">R$ (real)</option>
+        <option value="USD">$ (dólar)</option>
+        <option value="EUR">€ (euro)</option>
       </select>
 
       {accounts.length > 1 ? (
