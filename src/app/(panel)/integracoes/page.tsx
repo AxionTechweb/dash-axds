@@ -255,7 +255,7 @@ export default async function IntegracoesPage() {
       {/* 3 — Rastreamento próprio (opcional) — vira a aba "Eventos" de /vendas */}
       <Card>
         <CardHeader>
-          <CardLabel>Rastreamento — jornada do lead</CardLabel>
+          <CardLabel>Implementar o SCRIPT abaixo na primeira linha do HEAD</CardLabel>
           <span className="micro-label">page view · checkout · aba Eventos em /vendas</span>
         </CardHeader>
         <div className="space-y-4 p-5">
