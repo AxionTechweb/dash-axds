@@ -747,6 +747,42 @@
     true
   );
 
+  // Formulário da página (aba Webinário): "form_start" quando a pessoa começa a
+  // preencher um campo e "form_submit" quando envia — um de cada por carregamento.
+  // Só o fato, nada do que foi digitado. Ficam no painel (não vão para a Meta).
+  var formStarted = false;
+  var formSubmitted = false;
+  function isFormField(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag === "textarea" || tag === "select") return true;
+    if (tag !== "input") return false;
+    var type = (el.getAttribute("type") || "text").toLowerCase();
+    return !/^(hidden|submit|button|reset|image)$/.test(type);
+  }
+  document.addEventListener(
+    "focusin",
+    function (event) {
+      if (formStarted || !isFormField(event.target)) return;
+      formStarted = true;
+      track("form_start");
+    },
+    true
+  );
+  document.addEventListener(
+    "submit",
+    function () {
+      if (formSubmitted) return;
+      formSubmitted = true;
+      if (!formStarted) {
+        formStarted = true;
+        track("form_start");
+      }
+      track("form_submit");
+    },
+    true
+  );
+
   // API mínima para eventos customizados da própria página.
   /**
    * Lead de formulário: grava nome/e-mail/telefone no visitante e SÓ DEPOIS

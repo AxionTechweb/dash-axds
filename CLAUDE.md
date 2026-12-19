@@ -430,6 +430,21 @@ a da conta PayT.
 - Taxa do bloco = valor ÷ soma dos blocos que apontam para ele; seta com ação "recusou" usa como base quem chegou ao
   bloco anterior menos quem comprou nele. Placar "quanto o lead já gastou" = soma dos blocos marcados (`inTotal`).
 
+## Webinário (/webinario)
+
+- N webinários por área (migration `0018_webinars`). Liga campanhas/leads/vendas pela **palavra do nome da campanha**
+  (`campaign_term`, sem diferenciar maiúsculas) e a página de captura pela URL (`normalizeUrl`). Janela = início da
+  captação (dia de Brasília) → fim do replay (ou do ao vivo, ou agora). Horários guardados em ISO UTC; a tela usa Brasília.
+- Automático: investimento/cliques no link/impressões/leads de formulário da Meta (`getMetaEntities("ad")` filtrado pelo
+  nome da campanha), acessos da página (page_view), `form_start`/`form_submit` (track.js, 1 de cada por carregamento, só o
+  fato; também conta o evento `lead` do `tracker.lead`) e vendas aprovadas por `ad_id` das campanhas ou `utm_campaign` com
+  o termo, separadas por hora em ao vivo / replay / fora (`salePhase`). "Entrou no formulário" da Meta = "—" (a Meta não
+  informa aberturas do formulário instantâneo).
+- Manual (digitado pela equipe): entrada no grupo, no grupo no dia, comparecimento ao vivo, máximo ao vivo, ao vivo no
+  pitch, replay, MQL. Grupo vira automático na Fase 2 (Evolution: mensagem com ref → telefone ↔ visitante → link do grupo).
+- Contas puras em `src/lib/webinars/model.ts` (sem base = null = "—"); carga em `src/lib/webinars/index.ts`; `audit_log`
+  `webinar.create/update/delete`.
+
 ## Regras e cron (Fase 7)
 
 - `/api/cron/rules` e `/api/cron/cleanup` (ambos diários), agendados em `vercel.json`.
