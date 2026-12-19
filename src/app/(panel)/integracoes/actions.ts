@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { SESSION_PARAM_RE, setSessionParam } from "@/lib/session-url";
+import { SESSION_PARAM_RE, setSessionParam, setUtmUrl } from "@/lib/session-url";
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlatform } from "@/lib/checkout/platforms";
@@ -129,15 +129,19 @@ export async function saveSettings(
     return { error: "Parâmetro do ID na URL: só letras, números e _ (ex.: sck ou session_id)." };
   }
   await setSessionParam(ctx.area.id, sessionParam);
+  const utmUrl = formData.get("utm_url") === "on";
+  await setUtmUrl(ctx.area.id, utmUrl);
 
   await audit(ctx.area.id, ctx.user.email, "config.settings", {
     currency: parsed.data.currency,
     tax_rate: parsed.data.tax_rate,
     origins: origins.length,
     session_param: sessionParam,
+    utm_url: utmUrl,
   });
 
   revalidatePath("/integracoes");
+  revalidatePath("/configuracoes");
   return { ok: "Preferências salvas." };
 }
 

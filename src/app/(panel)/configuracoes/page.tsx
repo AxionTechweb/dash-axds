@@ -12,7 +12,7 @@ import { getCloudflareStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { getSessionParam } from "@/lib/session-url";
+import { getSessionParam, getUtmUrl } from "@/lib/session-url";
 
 import { AreasManager } from "./areas-manager";
 import { BrandingForm } from "./branding-form";
@@ -38,6 +38,7 @@ export default async function ConfiguracoesPage() {
   ]);
 
   const sessionParam = activeArea ? await getSessionParam(activeArea.id) : null;
+  const utmUrl = activeArea ? await getUtmUrl(activeArea.id) : false;
 
   const supabase = await createClient();
   const [{ data: settings }, { data: productRows }, { data: tierRows }] =
@@ -149,6 +150,7 @@ export default async function ConfiguracoesPage() {
               gatewayFeeFixed={Number(settings?.gateway_fee_fixed ?? 0)}
               breakEvenValue={Number(settings?.break_even_value ?? 0)}
               sessionParam={sessionParam}
+              utmUrl={utmUrl}
             />
           ) : (
             <p className="p-5 text-sm text-muted-foreground">

@@ -24,6 +24,24 @@ export async function getSessionParam(areaId: string): Promise<string | null> {
   }
 }
 
+/** UTMs na barra de endereço e em todos os links (migration 0019). */
+export async function getUtmUrl(areaId: string): Promise<boolean> {
+  try {
+    const db = await getDb();
+    const row = (await db.prepare("SELECT utm_url FROM settings WHERE area_id = ?").bind(areaId).first()) as {
+      utm_url: number | null;
+    } | null;
+    return Boolean(row?.utm_url);
+  } catch {
+    return false; // migration 0019 ainda não aplicada = desligado
+  }
+}
+
+export async function setUtmUrl(areaId: string, enabled: boolean): Promise<void> {
+  const db = await getDb();
+  await db.prepare("UPDATE settings SET utm_url = ? WHERE area_id = ?").bind(enabled ? 1 : 0, areaId).run();
+}
+
 export async function setSessionParam(areaId: string, param: string | null): Promise<void> {
   const db = await getDb();
   await db

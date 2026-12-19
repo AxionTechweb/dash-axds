@@ -151,21 +151,40 @@
     return has ? found : null;
   }
 
-  /**
-   * UTMs da URL vencem; sem UTMs na URL, reaproveita as guardadas (navegação
-   * interna não perde a origem da visita).
-   */
-  function resolveUtms() {
-    var fromUrl = currentUtms();
-    if (fromUrl) {
-      safeSet(localStorage, UTM_KEY, JSON.stringify(fromUrl));
-      return fromUrl;
-    }
+  function storedUtms() {
     try {
       return JSON.parse(safeGet(localStorage, UTM_KEY) || "{}") || {};
     } catch (e) {
       return {};
     }
+  }
+
+  /** utm_source que não é origem de anúncio: não apaga a origem guardada. */
+  function isWeakSource(source) {
+    return /^(organico|orgânico|direto)$/i.test(String(source || ""));
+  }
+
+  /**
+   * UTMs da URL vencem; sem UTMs na URL, reaproveita as guardadas (navegação
+   * interna não perde a origem da visita). utm_source=organico/direto na URL não
+   * sobrescreve uma origem de anúncio já guardada.
+   */
+  function resolveUtms() {
+    var fromUrl = currentUtms();
+    var stored = storedUtms();
+    // Só o utm_source que o próprio script preencheu (UTMs na URL): não é origem real.
+    var filled = safeGet(localStorage, "_tutmfill");
+    if (fromUrl && filled && fromUrl.utm_source === filled && Object.keys(fromUrl).length === 1) {
+      return stored;
+    }
+    if (fromUrl) {
+      if (isWeakSource(fromUrl.utm_source) && stored.utm_source && !isWeakSource(stored.utm_source)) {
+        return stored;
+      }
+      safeSet(localStorage, UTM_KEY, JSON.stringify(fromUrl));
+      return fromUrl;
+    }
+    return stored;
   }
 
   /* ------------------------------------------------------- cookies da Meta */
@@ -279,6 +298,8 @@
           safeSet(localStorage, UID_KEY, USER_ID);
           decorateAll();
         }
+        // UTMs na URL e nos links (Configurações): só quando a área ligou.
+        if (body) setUtmUrl(body.utmUrl === true);
         // Id do visitante na URL só quando a área define o parâmetro (Configurações).
         if (body && typeof body.sessionParam === "string" && /^[A-Za-z0-9_]{1,30}$/.test(body.sessionParam)) {
           markPage(body.sessionParam);
@@ -527,7 +548,105 @@
 
   function decorateAll() {
     var anchors = document.querySelectorAll("a[href]");
-    for (var i = 0; i < anchors.length; i++) decorateLink(anchors[i]);
+    for (var i = 0; i < anchors.length; i++) {
+      decorateLink(anchors[i]);
+      if (UTM_URL) addUtms(anchors[i], "href");
+    }
+    if (UTM_URL) {
+      var frames = document.querySelectorAll("iframe[src], iframe[data-src]");
+      for (var j = 0; j < frames.length; j++) {
+        addUtms(frames[j], frames[j].hasAttribute("data-src") ? "data-src" : "src");
+      }
+    }
+  }
+
+  /* ------------------------------------------------- UTMs na URL e nos links */
+
+  /**
+   * Ligado por área (Configurações › "Mostrar as UTMs na URL"): a barra de
+   * endereço e TODOS os links e iframes da página levam utm_source, utm_medium,
+   * utm_campaign, utm_content e utm_term. Valor que já está no link nunca é
+   * trocado. Origem de cada UTM: a URL → a última chegada por anúncio guardada
+   * neste navegador → as UTMs do referrer; sem nada disso, utm_source = site de
+   * onde veio (ex.: www.google.com) ou "direto". A atribuição não muda: o
+   * painel continua lendo as UTMs reais (resolveUtms), não esse preenchimento.
+   */
+  var UTM_URL_KEY = "_tutmurl";
+  var UTM_URL = safeGet(localStorage, UTM_URL_KEY) === "1";
+  var SHOWN_UTMS = null;
+
+  function shownUtms() {
+    if (SHOWN_UTMS) return SHOWN_UTMS;
+    var out = {};
+    var ref = null;
+    try {
+      ref = document.referrer ? new URL(document.referrer) : null;
+    } catch (e) {
+      ref = null;
+    }
+    for (var i = 0; i < UTM_FIELDS.length; i++) {
+      var key = UTM_FIELDS[i];
+      var value = UTMS[key] || (ref && ref.searchParams.get(key)) || "";
+      if (value) out[key] = String(value).slice(0, 255);
+    }
+    if (!out.utm_source) {
+      out.utm_source = ref && ref.hostname && ref.hostname !== location.hostname ? ref.hostname : "direto";
+      safeSet(localStorage, "_tutmfill", out.utm_source);
+    }
+    SHOWN_UTMS = out;
+    return out;
+  }
+
+  function addUtms(el, attr) {
+    var raw = el.getAttribute(attr);
+    if (!raw || raw.charAt(0) === "#") return;
+    try {
+      var url = new URL(raw, location.href);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return;
+      var utms = shownUtms();
+      var changed = false;
+      for (var key in utms) {
+        if (utms.hasOwnProperty(key) && !url.searchParams.has(key)) {
+          url.searchParams.set(key, utms[key]);
+          changed = true;
+        }
+      }
+      if (changed) el.setAttribute(attr, url.toString());
+    } catch (e) {
+      // link estranho: deixa como está.
+    }
+  }
+
+  /** Mostra as UTMs na barra de endereço, sem recarregar nem criar entrada no histórico. */
+  function markUtms() {
+    if (!window.history || !history.replaceState || !window.URL) return;
+    // A URL já chegou com UTMs (ex.: utm_source=organico): fica como veio, sem misturar.
+    if (currentUtms()) return;
+    try {
+      var url = new URL(location.href);
+      var utms = shownUtms();
+      var changed = false;
+      for (var key in utms) {
+        if (utms.hasOwnProperty(key) && !url.searchParams.has(key)) {
+          url.searchParams.set(key, utms[key]);
+          changed = true;
+        }
+      }
+      if (changed) history.replaceState(history.state, "", url.toString());
+    } catch (e) {
+      // URL inesperada: só não marca.
+    }
+  }
+
+  /** A área ligou/desligou: guarda para as próximas páginas já saírem marcadas. */
+  function setUtmUrl(enabled) {
+    safeSet(localStorage, UTM_URL_KEY, enabled ? "1" : "0");
+    if (enabled === UTM_URL) return;
+    UTM_URL = enabled;
+    if (enabled) {
+      markUtms();
+      decorateAll();
+    }
   }
 
   /* ---------------------------------------------------------- mapa de calor */
@@ -695,6 +814,7 @@
 
   identify();
   track("page_view");
+  if (UTM_URL) markUtms();
   decorateAll();
 
   // Links criados depois (SPA, popups, builders) também são decorados.

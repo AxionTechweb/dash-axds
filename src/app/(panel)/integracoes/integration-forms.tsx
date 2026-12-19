@@ -40,6 +40,7 @@ export function SettingsForm({
   gatewayFeeFixed,
   breakEvenValue,
   sessionParam,
+  utmUrl,
 }: {
   currency: string;
   taxRate: number;
@@ -49,6 +50,7 @@ export function SettingsForm({
   gatewayFeeFixed: number;
   breakEvenValue: number;
   sessionParam: string | null;
+  utmUrl: boolean;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     saveSettings,
@@ -174,6 +176,20 @@ export function SettingsForm({
               cada um (sck na Cakto, Hotmart e Kiwify), com ou sem esta opção.
             </p>
           </div>
+          <label className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              name="utm_url"
+              defaultChecked={utmUrl}
+              className="mt-0.5 size-4 accent-[hsl(var(--primary))]"
+            />
+            <span>
+              <strong className="text-foreground">Mostrar as UTMs na URL e levar para todos os links</strong> — o
+              track.js põe utm_source, utm_medium, utm_campaign, utm_content e utm_term na barra de endereço e em
+              todos os links e iframes da página (o que já está no link não é trocado). Sem UTMs na chegada, usa as da
+              última visita por anúncio; sem nenhuma, utm_source vira o site de onde a pessoa veio ou &quot;direto&quot;.
+            </span>
+          </label>
         </div>
       </details>
 

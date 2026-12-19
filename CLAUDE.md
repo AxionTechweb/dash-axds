@@ -213,6 +213,12 @@ migra os dados e remove as colunas.
   `settings.session_param` (migration 0014; NULL = não mostra; ex.: `session_id`, `sck`), em Configurações ›
   Origens permitidas. O `/api/identify` responde `sessionParam`. Área nova nasce sem. Checkouts recebem o id
   pelo indexador PRÓPRIO, sempre: Hotmart/Kiwify/Cakto no `sck` (Cakto também `utm_content` = ad_id).
+- **UTMs na URL e em todos os links** (`settings.utm_url`, migration 0019, nasce desligado; Configurações › Origens
+  permitidas): o `/api/identify` responde `utmUrl` e o `track.js` guarda em localStorage (`_tutmurl`) para as próximas
+  páginas já saírem marcadas. Barra de endereço (só se a URL chegou sem UTMs) + todos os `<a>`/iframes http(s) ganham as
+  UTMs que faltam: URL → última chegada guardada → UTMs do referrer → `utm_source` = host do referrer ou `direto`. Valor
+  já presente nunca é trocado; sem `src` empacotado (a Hotmart usa `src` para o ad_id). O `utm_source` preenchido pelo
+  script (`_tutmfill`) e `organico`/`direto` vindos na URL não sobrescrevem a origem de anúncio guardada.
 - **UTMs = last touch**: valor novo sobrescreve, valor nulo **nunca apaga** o anterior
   (`coalesce` nas RPCs). Assim, navegação interna sem UTM não perde a origem da visita.
 - **IP/user-agent/GEO vêm do SERVIDOR** (headers `x-forwarded-for`, `x-vercel-ip-*`),

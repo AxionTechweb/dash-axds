@@ -17,7 +17,7 @@ import { isValidVisitorId, newVisitorId } from "@/lib/ids";
 import { sendPendingLeadMessages } from "@/lib/meta/lead-autosend";
 import { enqueueDispatch, processDispatchQueue } from "@/lib/meta-wa/dispatch";
 import { rateLimit } from "@/lib/rate-limit";
-import { getSessionParam } from "@/lib/session-url";
+import { getSessionParam, getUtmUrl } from "@/lib/session-url";
 import { recordSiteLead } from "@/lib/site-leads";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -175,10 +175,11 @@ export async function POST(request: Request) {
   // event_id da CAPI. Só vem quando a chave da Meta está LIGADA.
   // Mapa de calor: com a coleta ligada na área, o track.js passa a medir a página.
   // Id do visitante na URL: só nas áreas que definiram o parâmetro (Configurações).
-  const [pixel, heat, sessionParam] = await Promise.all([
+  const [pixel, heat, sessionParam, utmUrl] = await Promise.all([
     getMirrorPixel(area.id),
     isHeatmapEnabled(area.id),
     getSessionParam(area.id),
+    getUtmUrl(area.id),
   ]);
   return json(
     {
@@ -186,6 +187,8 @@ export async function POST(request: Request) {
       ...(pixel ? { pixel } : {}),
       ...(heat ? { heat: true } : {}),
       ...(sessionParam ? { sessionParam } : {}),
+      // UTMs na URL e nos links: o track.js guarda o valor para as próximas páginas.
+      utmUrl,
       // Compatibilidade com track.js antigo em cache (só sabia session_id).
       ...(sessionParam === "session_id" ? { sessionUrl: true } : {}),
     },
