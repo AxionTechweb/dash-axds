@@ -6,6 +6,8 @@ import { useMemo, useState, useTransition } from "react";
 
 import { Input } from "@/components/ui/input";
 
+import { currencyCookieName } from "./currency-cookie";
+
 export type CampaignOption = { id: string; name: string };
 
 /** Filtros de Campanhas — todos vivem na URL (compartilhável e legível no servidor). */
@@ -13,11 +15,13 @@ export function CampaignFilters({
   accounts,
   campaignOptions,
   currency,
+  areaId,
 }: {
   accounts: { id: string; label: string }[];
   campaignOptions: CampaignOption[];
   /** Moeda em que as métricas estão sendo exibidas agora. */
   currency: string;
+  areaId: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -119,7 +123,11 @@ export function CampaignFilters({
         title="Troca só o símbolo das métricas; os valores não são convertidos."
         className={selectClass}
         defaultValue={currency}
-        onChange={(e) => apply("moeda", e.currentTarget.value)}
+        onChange={(e) => {
+          const value = e.currentTarget.value;
+          document.cookie = `${currencyCookieName(areaId)}=${value}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+          apply("moeda", value);
+        }}
       >
         <option value="BRL">R$ (real)</option>
         <option value="USD">$ (dólar)</option>

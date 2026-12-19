@@ -1,6 +1,7 @@
 import { Info, TriangleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 
 import { Card } from "@/components/ui/card";
 import { getActiveArea } from "@/lib/areas";
@@ -18,6 +19,7 @@ import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 import { CampaignFilters } from "./campaign-filters";
+import { currencyCookieName } from "./currency-cookie";
 import { CampaignsTable, type TableRow } from "./campaigns-table";
 
 export const metadata: Metadata = { title: "Campanhas" };
@@ -80,7 +82,14 @@ export default async function CampanhasPage({
   // Moeda real da área (orçamento é editado nela) e a escolhida no filtro para
   // EXIBIR as métricas — troca só o símbolo, os números não são convertidos.
   const accountCurrency = settings?.currency ?? DEFAULT_SETTINGS.currency;
-  const currency = DISPLAY_CURRENCIES.includes(params.moeda ?? "") ? (params.moeda as string) : accountCurrency;
+  // A escolha fica num cookie por área (sobrevive a logout/login): a URL manda,
+  // e sem ?moeda vale a última escolhida neste navegador.
+  const savedCurrency = (await cookies()).get(currencyCookieName(activeArea.id))?.value ?? "";
+  const currency = DISPLAY_CURRENCIES.includes(params.moeda ?? "")
+    ? (params.moeda as string)
+    : DISPLAY_CURRENCIES.includes(savedCurrency)
+      ? savedCurrency
+      : accountCurrency;
   const taxRate = Number(settings?.tax_rate ?? DEFAULT_SETTINGS.tax_rate);
 
   const drillDownCampaignId = params.campaign || null;
@@ -365,7 +374,7 @@ export default async function CampanhasPage({
         </div>
       </div>
 
-      <CampaignFilters accounts={accounts} campaignOptions={campaignOptions} currency={currency} />
+      <CampaignFilters accounts={accounts} campaignOptions={campaignOptions} currency={currency} areaId={activeArea.id} />
 
       {!meta.configured ? (
         <Card className="flex items-start gap-3 p-4">
