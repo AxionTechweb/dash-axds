@@ -255,6 +255,36 @@ export default async function MapaDeCalorPage({ searchParams }: { searchParams: 
                 value={data.clicks.reduce((s, c) => s + c[2], 0).toLocaleString("pt-BR")}
                 hint="até 30 por visita"
               />
+              <div>
+                <p className="micro-label">Cliques nos botões de checkout</p>
+                {data.checkoutButtons.length === 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground/70">
+                    Nenhum clique em botão de checkout no período (contado a partir de 19/12/2026).
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-3">
+                    {data.checkoutButtons.map((b) => (
+                      <li key={`${b.index}|${b.target}`}>
+                        <p className="text-sm text-foreground">
+                          {b.index ? `Botão ${b.index}` : "Botão"}
+                          {b.label ? <span className="text-muted-foreground"> · {b.label}</span> : null}
+                        </p>
+                        <p className="stat-value text-xl text-foreground">
+                          {b.clicks.toLocaleString("pt-BR")}{" "}
+                          <span className="text-xs text-muted-foreground">
+                            {b.clicks === 1 ? "clique" : "cliques"} · {b.rate.toLocaleString("pt-BR")}% das visitas
+                          </span>
+                        </p>
+                        {b.target ? (
+                          <p className="truncate font-mono text-[11px] text-muted-foreground/70" title={b.target}>
+                            {b.target}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </Card>
           </div>
 

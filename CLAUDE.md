@@ -373,7 +373,9 @@ a da conta PayT.
   página, `audit_log` `heatmap.enable/disable`). Ligado, o `/api/identify` responde `heat: true` e o
   `track.js` (`startHeat`) manda um resumo por exibição para `/api/heat?a=<token>` (sendBeacon text/plain,
   a cada 5 s e ao sair): até 30 cliques `[x‰ da largura, y px]`, profundidade, tempo e 20 faixas de atenção.
-  Sem teclas, textos ou gravação de tela. 1 linha por exibição (`heat_views`, upsert pelo id; resumo mais curto
+  Sem teclas, textos digitados ou gravação de tela. Clique em botão de checkout (mesma regra do IC, sem ajuda/reembolso)
+  também guarda `[nº do botão na página, texto do botão, destino sem query]` em `heat_views.checkout_clicks` (migration 0017,
+  até 10 por exibição) e manda o resumo na hora; o quadro "Visitas medidas" mostra cliques e % das visitas por botão. 1 linha por exibição (`heat_views`, upsert pelo id; resumo mais curto
   é ignorado), retenção 30 dias no cron de limpeza. Rate limit 120/min por área+IP, CORS da área.
 - Página = origem+caminho sem query (`pageKey`); aparelho por largura (< 768 = celular). Contas puras em
   `src/lib/heatmap/calc.ts`; a página analisada aparece num iframe `sandbox=""` (sem scripts, a visita do painel

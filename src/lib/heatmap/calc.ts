@@ -17,6 +17,20 @@ export type HeatViewRow = {
   depth: number;
   clicks: string;
   attention: string;
+  /** JSON [[nº do botão, texto, destino], ...] — ausente antes da migration 0017 */
+  checkout_clicks?: string | null;
+};
+
+export type CheckoutButtonStat = {
+  /** ordem do botão entre os botões de checkout da página (1 = o primeiro de cima) */
+  index: number;
+  label: string;
+  target: string;
+  clicks: number;
+  /** exibições com pelo menos um clique neste botão */
+  views: number;
+  /** % das exibições medidas */
+  rate: number;
 };
 
 export type HeatmapData = {
@@ -29,6 +43,8 @@ export type HeatmapData = {
   reach: number[];
   /** segundos médios na tela de cada faixa (20 números) */
   attention: number[];
+  /** cliques em cada botão de checkout, na ordem da página */
+  checkoutButtons: CheckoutButtonStat[];
 };
 
 export const deviceOf = (width: number): HeatDevice => (width < MOBILE_MAX_WIDTH ? "mobile" : "desktop");
@@ -69,8 +85,26 @@ export function aggregateHeatmap(rows: HeatViewRow[]): HeatmapData {
   const attention = new Array<number>(BANDS).fill(0);
   const reachCount = new Array<number>(BANDS).fill(0);
   let depthSum = 0;
+  const buttons = new Map<string, { index: number; target: string; labels: Map<string, number>; clicks: number; views: number }>();
 
   for (const r of rows) {
+    const seen = new Set<string>();
+    for (const c of parseArray(r.checkout_clicks ?? "[]")) {
+      if (!Array.isArray(c) || c.length < 3) continue;
+      const index = Math.max(0, Math.round(Number(c[0]) || 0));
+      const label = String(c[1] ?? "").trim();
+      const target = String(c[2] ?? "");
+      const key = `${index}|${target}`;
+      const b = buttons.get(key) ?? { index, target, labels: new Map(), clicks: 0, views: 0 };
+      b.clicks++;
+      if (label) b.labels.set(label, (b.labels.get(label) ?? 0) + 1);
+      if (!seen.has(key)) {
+        seen.add(key);
+        b.views++;
+      }
+      buttons.set(key, b);
+    }
+
     const h = Math.max(1, r.doc_height);
     const depth = Math.max(0, Math.min(100, r.depth));
     depthSum += depth;
@@ -106,6 +140,16 @@ export function aggregateHeatmap(rows: HeatViewRow[]): HeatmapData {
     clicks,
     reach: reachCount.map((c) => (n ? round1((c / n) * 100) : 0)),
     attention: attention.map((s) => (n ? round1(s / n) : 0)),
+    checkoutButtons: [...buttons.values()]
+      .map((b) => ({
+        index: b.index,
+        label: [...b.labels.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? "",
+        target: b.target,
+        clicks: b.clicks,
+        views: b.views,
+        rate: n ? round1((b.views / n) * 100) : 0,
+      }))
+      .sort((x, y) => (x.index || 999) - (y.index || 999) || y.clicks - x.clicks),
   };
 }
 

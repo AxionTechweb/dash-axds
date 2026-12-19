@@ -58,6 +58,8 @@ export type HeatViewInput = {
   attention: number[];
   adId: string | null;
   checkout: boolean;
+  /** [nº do botão na página, texto, destino] — migration 0017 */
+  checkoutClicks: [number, string, string][];
 };
 
 /** Upsert por exibição: um resumo mais longo substitui o anterior; um mais curto é ignorado. */
@@ -65,13 +67,14 @@ export async function recordHeatView(v: HeatViewInput): Promise<void> {
   const db = await getDb();
   await db
     .prepare(
-      `INSERT INTO heat_views (id, area_id, user_id, url, device, width, doc_height, depth, duration_s, clicks, attention, ad_id, checkout)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO heat_views (id, area_id, user_id, url, device, width, doc_height, depth, duration_s, clicks, attention, ad_id, checkout, checkout_clicks)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          width = excluded.width, doc_height = excluded.doc_height,
          depth = max(heat_views.depth, excluded.depth),
          duration_s = excluded.duration_s, clicks = excluded.clicks, attention = excluded.attention,
          checkout = max(heat_views.checkout, excluded.checkout),
+         checkout_clicks = excluded.checkout_clicks,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE heat_views.area_id = excluded.area_id AND excluded.duration_s >= heat_views.duration_s`,
     )
@@ -89,6 +92,7 @@ export async function recordHeatView(v: HeatViewInput): Promise<void> {
       JSON.stringify(v.attention),
       v.adId,
       v.checkout ? 1 : 0,
+      JSON.stringify(v.checkoutClicks),
     )
     .run();
 }
@@ -129,7 +133,7 @@ export async function getHeatmap(
   }
   const { results } = await db
     .prepare(
-      `SELECT doc_height, depth, clicks, attention FROM heat_views
+      `SELECT doc_height, depth, clicks, attention, checkout_clicks FROM heat_views
         WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ${MAX_ROWS}`,
     )
     .bind(...binds)

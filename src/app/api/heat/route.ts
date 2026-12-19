@@ -33,6 +33,17 @@ const BodySchema = z.object({
   b: z.array(num(0, 86_400)).length(20),
   ad: z.string().max(255).optional().nullable(),
   k: z.union([z.literal(0), z.literal(1)]).optional(),
+  /** cliques em botões de checkout: [nº do botão na página, texto, destino], até 10 */
+  ck: z
+    .array(
+      z.tuple([
+        num(0, 1000),
+        z.string().max(2000).transform((s) => s.slice(0, 80)),
+        z.string().max(2000).transform((s) => s.slice(0, 200)),
+      ]),
+    )
+    .max(10)
+    .optional(),
 });
 
 export async function OPTIONS(request: Request) {
@@ -79,7 +90,8 @@ export async function POST(request: Request) {
     attention: body.b.map((v) => Math.round(v * 10) / 10),
     // ad_id só quando é um id numérico de anúncio (mesma regra dos webhooks).
     adId: ad && /^\d{5,25}$/.test(ad) ? ad : null,
-    checkout: body.k === 1,
+    checkout: body.k === 1 || (body.ck?.length ?? 0) > 0,
+    checkoutClicks: (body.ck ?? []).map(([i, label, target]) => [Math.round(i), label, target] as [number, string, string]),
   });
   return json({ ok: true }, 200, headers);
 }
