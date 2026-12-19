@@ -390,6 +390,23 @@
   var CHECKOUT_HOST =
     /(hotmart|kiwify|kirvano|perfectpay|payt|cakto|hub\.la|hubla|ticto|cartpanda|ggcheckout|lastlink|eduzz|mundpay|monetizze|greenn|clkdmg|digitalmanager|assiny|doppus|frendz|herospark|kavoo|pagtrust|wiapy|wiven|yampi|checkout)/i;
 
+  /**
+   * Páginas de ajuda/reembolso não são IC: a palavra no domínio, no subdomínio
+   * (reembolso.cakto.com.br) ou no caminho (pay.exemplo.com/ajuda). A query
+   * string fica de fora (UTM com essas palavras não deve tirar o IC).
+   */
+  var NOT_CHECKOUT_WORDS = /(ajuda|reembolso)/i;
+
+  function isSupportLink(anchor) {
+    if (anchor.hasAttribute("data-track-checkout")) return false;
+    try {
+      var url = new URL(anchor.getAttribute("href"), location.href);
+      return NOT_CHECKOUT_WORDS.test(url.hostname + decodeURIComponent(url.pathname));
+    } catch (e) {
+      return false;
+    }
+  }
+
   function isCheckoutLink(anchor) {
     if (anchor.hasAttribute("data-track-checkout")) return true;
     try {
@@ -664,7 +681,7 @@
 
       var decorated = decorateLink(anchor);
       // Um initiate_checkout por carregamento de página.
-      if ((decorated || isCheckoutLink(anchor)) && !checkoutSent) {
+      if ((decorated || isCheckoutLink(anchor)) && !isSupportLink(anchor) && !checkoutSent) {
         checkoutSent = true;
         track("initiate_checkout");
       }
