@@ -273,6 +273,7 @@ export default async function MapaDeCalorPage({ searchParams }: { searchParams: 
                           {b.clicks.toLocaleString("pt-BR")}{" "}
                           <span className="text-xs text-muted-foreground">
                             {b.clicks === 1 ? "clique" : "cliques"} · {b.rate.toLocaleString("pt-BR")}% das visitas
+                            {b.position !== null ? ` · a ${b.position}% da página` : ""}
                           </span>
                         </p>
                         {b.target ? (

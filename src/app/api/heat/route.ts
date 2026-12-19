@@ -33,14 +33,17 @@ const BodySchema = z.object({
   b: z.array(num(0, 86_400)).length(20),
   ad: z.string().max(255).optional().nullable(),
   k: z.union([z.literal(0), z.literal(1)]).optional(),
-  /** cliques em botões de checkout: [nº do botão na página, texto, destino], até 10 */
+  /** cliques em botões de checkout: [nº do botão na página, texto, destino, % da página], até 10 */
   ck: z
     .array(
-      z.tuple([
-        num(0, 1000),
-        z.string().max(2000).transform((s) => s.slice(0, 80)),
-        z.string().max(2000).transform((s) => s.slice(0, 200)),
-      ]),
+      z
+        .tuple([
+          num(0, 1000),
+          z.string().max(2000).transform((s) => s.slice(0, 80)),
+          z.string().max(2000).transform((s) => s.slice(0, 200)),
+        ])
+        // % da página onde o botão está (o track.js antigo não manda)
+        .rest(num(0, 100)),
     )
     .max(10)
     .optional(),
@@ -91,7 +94,12 @@ export async function POST(request: Request) {
     // ad_id só quando é um id numérico de anúncio (mesma regra dos webhooks).
     adId: ad && /^\d{5,25}$/.test(ad) ? ad : null,
     checkout: body.k === 1 || (body.ck?.length ?? 0) > 0,
-    checkoutClicks: (body.ck ?? []).map(([i, label, target]) => [Math.round(i), label, target] as [number, string, string]),
+    checkoutClicks: (body.ck ?? []).map(
+      ([i, label, target, pos]) =>
+        (pos === undefined
+          ? [Math.round(i), label, target]
+          : [Math.round(i), label, target, Math.round(pos)]) as [number, string, string, number?],
+    ),
   });
   return json({ ok: true }, 200, headers);
 }

@@ -58,8 +58,8 @@ export type HeatViewInput = {
   attention: number[];
   adId: string | null;
   checkout: boolean;
-  /** [nº do botão na página, texto, destino] — migration 0017 */
-  checkoutClicks: [number, string, string][];
+  /** [nº do botão na página, texto, destino, % da página?] — migration 0017 */
+  checkoutClicks: [number, string, string, number?][];
 };
 
 /** Upsert por exibição: um resumo mais longo substitui o anterior; um mais curto é ignorado. */

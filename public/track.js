@@ -397,11 +397,21 @@
    */
   var NOT_CHECKOUT_WORDS = /(ajuda|reembolso)/i;
 
-  function isSupportLink(anchor) {
-    if (anchor.hasAttribute("data-track-checkout")) return false;
+  function isSupportUrl(url) {
     try {
-      var url = new URL(anchor.getAttribute("href"), location.href);
       return NOT_CHECKOUT_WORDS.test(url.hostname + decodeURIComponent(url.pathname));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isSupportLink(anchor) {
+    // data-track-checkout="1" é a marca que o próprio script põe; só a marca
+    // colocada pelo site (outro valor) força um link de ajuda a contar.
+    var mark = anchor.getAttribute("data-track-checkout");
+    if (mark !== null && mark !== "1") return false;
+    try {
+      return isSupportUrl(new URL(anchor.getAttribute("href"), location.href));
     } catch (e) {
       return false;
     }
@@ -472,7 +482,9 @@
     }
 
     anchor.setAttribute("href", url.toString());
-    if (isCheckout) anchor.setAttribute("data-track-checkout", "1");
+    // Ajuda/reembolso da plataforma (reembolso.cakto.com.br) leva o sck, mas não é checkout.
+    if (isCheckout && isSupportUrl(url)) isCheckout = false;
+    if (isCheckout && !anchor.hasAttribute("data-track-checkout")) anchor.setAttribute("data-track-checkout", "1");
     return isCheckout;
   }
 
@@ -536,7 +548,7 @@
     var VIEW_ID = newEventId();
     var start = Date.now();
     var clicks = [];
-    var checkoutClicks = []; // [nº do botão na página, texto do botão, destino]
+    var checkoutClicks = []; // [nº do botão na página, texto do botão, destino, % da página onde ele está]
     var bands = [];
     for (var i = 0; i < 20; i++) bands.push(0);
     var depth = 0;
@@ -670,7 +682,13 @@
       var u = new URL(anchor.getAttribute("href"), location.href);
       target = (u.hostname + u.pathname).slice(0, 200);
     } catch (err) {}
-    return [index, label, target];
+    var H = Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement.scrollHeight, 1);
+    var top = 0;
+    try {
+      top = anchor.getBoundingClientRect().top + (window.pageYOffset || 0);
+    } catch (err) {}
+    var pos = Math.max(0, Math.min(100, Math.round((top * 100) / H)));
+    return [index, label, target, pos];
   }
 
   /* ------------------------------------------------------------------ boot */

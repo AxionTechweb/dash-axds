@@ -31,6 +31,8 @@ export type CheckoutButtonStat = {
   views: number;
   /** % das exibições medidas */
   rate: number;
+  /** onde o botão fica: % da altura da página (média dos cliques), null se não veio */
+  position: number | null;
 };
 
 export type HeatmapData = {
@@ -85,7 +87,10 @@ export function aggregateHeatmap(rows: HeatViewRow[]): HeatmapData {
   const attention = new Array<number>(BANDS).fill(0);
   const reachCount = new Array<number>(BANDS).fill(0);
   let depthSum = 0;
-  const buttons = new Map<string, { index: number; target: string; labels: Map<string, number>; clicks: number; views: number }>();
+  const buttons = new Map<
+    string,
+    { index: number; target: string; labels: Map<string, number>; clicks: number; views: number; posSum: number; posN: number }
+  >();
 
   for (const r of rows) {
     const seen = new Set<string>();
@@ -95,8 +100,13 @@ export function aggregateHeatmap(rows: HeatViewRow[]): HeatmapData {
       const label = String(c[1] ?? "").trim();
       const target = String(c[2] ?? "");
       const key = `${index}|${target}`;
-      const b = buttons.get(key) ?? { index, target, labels: new Map(), clicks: 0, views: 0 };
+      const b = buttons.get(key) ?? { index, target, labels: new Map(), clicks: 0, views: 0, posSum: 0, posN: 0 };
       b.clicks++;
+      const pos = Number(c[3]);
+      if (c.length >= 4 && Number.isFinite(pos) && pos >= 0 && pos <= 100) {
+        b.posSum += pos;
+        b.posN++;
+      }
       if (label) b.labels.set(label, (b.labels.get(label) ?? 0) + 1);
       if (!seen.has(key)) {
         seen.add(key);
@@ -148,6 +158,7 @@ export function aggregateHeatmap(rows: HeatViewRow[]): HeatmapData {
         clicks: b.clicks,
         views: b.views,
         rate: n ? round1((b.views / n) * 100) : 0,
+        position: b.posN ? Math.round(b.posSum / b.posN) : null,
       }))
       .sort((x, y) => (x.index || 999) - (y.index || 999) || y.clicks - x.clicks),
   };
