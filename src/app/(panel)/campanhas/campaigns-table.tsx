@@ -54,6 +54,8 @@ export type TableRow = {
   roas: number;
   cpa: number;
   cpm: number;
+  /** Impressões ÷ alcance; null = alcance indisponível. */
+  frequency: number | null;
   ctr: number;
   cpc: number;
   /** Vendas/faturamento do tier "vd" (VD/front) — por ad_id direto, não muda com o toggle de atribuição. */
@@ -210,6 +212,17 @@ export const METRICS: MetricDef[] = [
       const impressions = rows.reduce((s, r) => s + r.impressions, 0);
       return formatCurrency(ratio(spend, impressions) * 1000, c);
     },
+  },
+  {
+    // Sem total no rodapé: o alcance não se soma entre linhas (mesma pessoa em várias).
+    id: "frequency",
+    label: "Frequência",
+    numeric: true,
+    value: (r) => r.frequency ?? -1,
+    format: (r) =>
+      r.frequency == null
+        ? "—"
+        : r.frequency.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   },
   {
     id: "ctr",
@@ -396,6 +409,7 @@ const DEFAULT_VISIBLE_IDS = new Set([
   "cpa",
   "impressions",
   "cpm",
+  "frequency",
   "ctr",
   "cpc",
 ]);

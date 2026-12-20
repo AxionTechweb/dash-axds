@@ -71,6 +71,12 @@ export type MetaEntity = {
    */
   linkClicks?: number;
   conversations?: number;
+  /**
+   * Alcance (pessoas únicas) da Meta NO NÍVEL da linha — não é somável entre
+   * anúncios (a mesma pessoa vê vários), por isso vem de uma chamada no nível
+   * pedido. Ausente = indisponível. Frequência = impressões ÷ alcance.
+   */
+  reach?: number;
   creativeId?: string | null;
   adsetName?: string | null;
 };
@@ -167,6 +173,28 @@ async function fetchAdInsights(
   );
 }
 
+/** Alcance no nível pedido (campanha/conjunto/anúncio) — único, não se soma. */
+async function fetchReach(
+  account: AdAccount,
+  level: MetaLevel,
+  from: Date,
+  to: Date,
+  cacheSeconds: number,
+) {
+  const params = new URLSearchParams({
+    level,
+    fields: `${LEVEL_ID_FIELD[level]},reach`,
+    time_range: JSON.stringify({ since: toYmd(from), until: toYmd(to) }),
+    limit: "500",
+    access_token: account.ads_token!,
+  });
+
+  return metaFetch(
+    `${META_GRAPH_BASE}/${normalizeAccountId(account.ad_account_id)}/insights?${params}`,
+    cacheSeconds,
+  );
+}
+
 /** Metadados (nome, status, orçamento) do nível pedido. */
 async function fetchEntities(
   account: AdAccount,
@@ -230,7 +258,7 @@ export async function getMetaEntities(
         return [];
       }
 
-      // Duas chamadas por conta (insights + metadados) — respeitando o limite.
+      // Três chamadas por conta (insights + metadados + alcance) — respeitando o limite.
       const allowed = await rateLimit(
         `meta:${account.id}`,
         META_RATE_LIMIT.max,
@@ -241,13 +269,26 @@ export async function getMetaEntities(
         return [];
       }
 
-      const [insights, entities] = await Promise.all([
+      const [insights, entities, reachRes] = await Promise.all([
         fetchAdInsights(account, from, to, cacheSeconds),
         fetchEntities(account, level, cacheSeconds),
+        fetchReach(account, level, from, to, cacheSeconds),
       ]);
 
       if (insights.error) errors.push(`${account.label}: ${insights.error}`);
       if (entities.error) errors.push(`${account.label}: ${entities.error}`);
+
+      // Falha no alcance não vira aviso: só deixa a frequência como "—".
+      const reachById = new Map<string, number>();
+      if (!reachRes.error) {
+        const idKey = LEVEL_ID_FIELD[level];
+        for (const raw of reachRes.data) {
+          const r = raw as Record<string, unknown>;
+          const rid = r[idKey];
+          const value = Number(r.reach);
+          if (typeof rid === "string" && Number.isFinite(value)) reachById.set(rid, value);
+        }
+      }
 
       const accountRows: MetaEntity[] = [];
 
@@ -386,6 +427,7 @@ export async function getMetaEntities(
           thumbnailUrl,
           creativeId: typeof creative?.id === "string" ? creative.id : null,
           ...metrics,
+          reach: reachRes.error ? undefined : (reachById.get(id) ?? 0),
           adIds: level === "ad" ? [id] : metrics.adIds,
         });
       }

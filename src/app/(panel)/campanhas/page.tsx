@@ -192,6 +192,8 @@ export default async function CampanhasPage({
         entity.impressions > 0
           ? (entity.spend / entity.impressions) * 1000
           : 0,
+      frequency:
+        entity.reach != null && entity.reach > 0 ? entity.impressions / entity.reach : null,
       ctr:
         entity.impressions > 0 ? (entity.clicks / entity.impressions) * 100 : 0,
       cpc: entity.clicks > 0 ? entity.spend / entity.clicks : 0,
