@@ -19,6 +19,8 @@ export type CapiEventView = {
   pageUrl: string | null;
   utm: { source: string | null; medium: string | null; campaign: string | null; content: string | null };
   referrer: string | null;
+  /** Página de onde veio neste evento (document.referrer); null = sem referrer ou evento antigo. */
+  cameFrom: string | null;
 };
 
 export type CapiSummaryView = { event: string; sent: number; failed: number; pending: number }[];
@@ -129,6 +131,7 @@ export function CapiLog({
                 <th className="py-1.5 pr-3 font-medium">Quando</th>
                 <th className="py-1.5 pr-3 font-medium">Evento</th>
                 <th className="py-1.5 pr-3 font-medium">Página</th>
+                <th className="py-1.5 pr-3 font-medium">Veio de</th>
                 <th className="py-1.5 pr-3 font-medium">Origem (UTMs)</th>
                 <th className="py-1.5 pr-3 font-medium">Status</th>
                 <th className="py-1.5 font-medium">Detalhe</th>
@@ -152,6 +155,9 @@ export function CapiLog({
                   <td className="max-w-[16rem] truncate py-1.5 pr-3" title={e.pageUrl ?? undefined}>
                     {shortPage(e.pageUrl)}
                   </td>
+                  <td className="max-w-[16rem] truncate py-1.5 pr-3" title={e.cameFrom ?? "Sem referrer: acesso direto, app ou link que esconde a origem"}>
+                    {e.cameFrom ? shortPage(e.cameFrom) : <span className="text-muted-foreground">—</span>}
+                  </td>
                   <td className="max-w-[18rem] truncate py-1.5 pr-3 text-muted-foreground" title={origin(e).title}>
                     {origin(e).label}
                   </td>
@@ -172,7 +178,7 @@ export function CapiLog({
                     {e.error ?? (e.transactionId ? `transação ${e.transactionId}` : "")}
                   </td>
                 </tr>
-                {openId === e.id ? <CapiPayload id={e.id} colSpan={6} /> : null}
+                {openId === e.id ? <CapiPayload id={e.id} colSpan={7} /> : null}
                 </Fragment>
               ))}
             </tbody>

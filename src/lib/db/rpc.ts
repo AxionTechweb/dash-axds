@@ -65,12 +65,12 @@ async function logEvent(a: Args): Promise<null> {
       `INSERT INTO events_log (
          area_id, user_id, event_name,
          utm_source, utm_medium, utm_campaign, utm_term, utm_content,
-         ip, geo_country, geo_region, geo_city, page_url, fbp, fbc, created_at)
+         ip, geo_country, geo_region, geo_city, page_url, fbp, fbc, referrer, created_at)
        SELECT ?1, ?2, ?3,
          coalesce(?4, v.utm_source), coalesce(?5, v.utm_medium), coalesce(?6, v.utm_campaign),
          coalesce(?7, v.utm_term), coalesce(?8, v.utm_content),
          ?9, coalesce(?10, v.geo_country), coalesce(?11, v.geo_region), coalesce(?12, v.geo_city),
-         ?13, ?14, ?15, ${NOW}
+         ?13, ?14, ?15, ?16, ${NOW}
        FROM (SELECT 1) AS one
        LEFT JOIN visitors v ON v.area_id = ?1 AND v.user_id = ?2`,
     )
@@ -78,7 +78,7 @@ async function logEvent(a: Args): Promise<null> {
       s(a.p_area_id), s(a.p_user_id), s(a.p_event_name),
       s(a.p_utm_source), s(a.p_utm_medium), s(a.p_utm_campaign), s(a.p_utm_term), s(a.p_utm_content),
       s(a.p_ip), s(a.p_geo_country), s(a.p_geo_region), s(a.p_geo_city),
-      s(a.p_page_url), s(a.p_fbp), s(a.p_fbc),
+      s(a.p_page_url), s(a.p_fbp), s(a.p_fbc), s(a.p_referrer),
     )
     .run();
   return null;

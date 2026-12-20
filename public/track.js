@@ -375,6 +375,8 @@
       eventName: eventName,
       event_id: eventId,
       page_url: PAGE_URL,
+      // Página de onde a pessoa chegou a esta (outro site ou página anterior do mesmo site).
+      referrer: document.referrer || null,
       fbp: FBP,
       fbc: FBC,
     };

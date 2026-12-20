@@ -169,18 +169,19 @@ async function reserve(row: {
   transactionId: string | null;
   pixelId: string;
   payload: MetaEvent;
+  referrer?: string | null;
 }): Promise<string | null> {
   const db = await getDb();
   const inserted = (await db
     .prepare(
-      `INSERT INTO capi_events (area_id, event_name, event_id, user_id, transaction_id, pixel_id, status, attempts, payload)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?)
+      `INSERT INTO capi_events (area_id, event_name, event_id, user_id, transaction_id, pixel_id, status, attempts, payload, referrer)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)
        ON CONFLICT (area_id, event_name, event_id) DO NOTHING
        RETURNING id`,
     )
     .bind(
       row.areaId, row.eventName, row.eventId, row.userId, row.transactionId, row.pixelId,
-      JSON.stringify(row.payload),
+      JSON.stringify(row.payload), row.referrer ?? null,
     )
     .first()) as { id: string } | null;
   return inserted?.id ?? null;
@@ -205,7 +206,7 @@ async function sendOne(
   areaId: string,
   config: ActiveConfig,
   event: MetaEvent,
-  refs: { userId: string | null; transactionId: string | null },
+  refs: { userId: string | null; transactionId: string | null; referrer?: string | null },
 ): Promise<void> {
   const id = await reserve({
     areaId,
@@ -213,6 +214,7 @@ async function sendOne(
     eventId: event.event_id,
     userId: refs.userId,
     transactionId: refs.transactionId,
+    referrer: refs.referrer ?? null,
     pixelId: config.pixelId,
     payload: event,
   });
@@ -232,6 +234,8 @@ export type WebEventInput = {
   eventId: string | null;
   userId: string;
   pageUrl: string | null;
+  /** Página de onde a pessoa veio (só fica no registro do painel; não vai para a Meta). */
+  referrer?: string | null;
   ip: string | null;
   userAgent: string | null;
   fbp: string | null;
@@ -274,7 +278,7 @@ export async function sendWebEvent(input: WebEventInput): Promise<void> {
         country: input.country,
       }),
     };
-    await sendOne(input.areaId, config, event, { userId: input.userId, transactionId: null });
+    await sendOne(input.areaId, config, event, { userId: input.userId, transactionId: null, referrer: input.referrer ?? null });
   } catch (err) {
     console.warn("[capi] sendWebEvent:", err);
   }
@@ -445,6 +449,8 @@ export type CapiEventRow = {
   utm_campaign: string | null;
   utm_content: string | null;
   referrer: string | null;
+  /** Página de onde veio NESTE evento (null em eventos antigos ou sem referrer). */
+  event_referrer: string | null;
 };
 
 export type CapiSummary = Record<string, { sent: number; failed: number; pending: number }>;
@@ -460,7 +466,8 @@ export async function listCapiEvents(areaId: string, limit = 25): Promise<{ summ
           `SELECT c.id, c.event_name, c.event_id, c.status, c.attempts, c.error, c.transaction_id,
                   c.created_at,
                   CASE WHEN json_valid(c.payload) THEN json_extract(c.payload, '$.event_source_url') END AS page_url,
-                  v.utm_source, v.utm_medium, v.utm_campaign, v.utm_content, v.referrer
+                  v.utm_source, v.utm_medium, v.utm_campaign, v.utm_content, v.referrer,
+                  c.referrer AS event_referrer
            FROM capi_events c
            LEFT JOIN visitors v ON v.area_id = c.area_id AND v.user_id = c.user_id
            WHERE c.area_id = ? ORDER BY c.created_at DESC LIMIT ?`,

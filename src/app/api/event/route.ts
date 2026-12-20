@@ -41,6 +41,8 @@ const EventSchema = z.object({
   // URL da página onde o evento aconteceu, e os cookies próprios da Meta
   // (_fbp/_fbc) — mandados por captura via GTM que não usa o track.js.
   page_url: clippedText(2048),
+  // Página de onde a pessoa veio (document.referrer no momento do evento).
+  referrer: clippedText(2048),
   fbp: metaCookie(),
   fbc: metaCookie(),
   // Id do evento gerado na página: o mesmo no pixel do navegador e na CAPI,
@@ -95,6 +97,7 @@ export async function POST(request: Request) {
     p_geo_region: ctx.geoRegion,
     p_geo_city: ctx.geoCity,
     p_page_url: norm(body.page_url),
+    p_referrer: norm(body.referrer),
     p_fbp: norm(body.fbp),
     p_fbc: norm(body.fbc),
   });
@@ -111,6 +114,7 @@ export async function POST(request: Request) {
       eventId: norm(body.event_id),
       userId: body.userId,
       pageUrl: norm(body.page_url),
+      referrer: norm(body.referrer),
       ip: ctx.ip,
       userAgent: ctx.userAgent,
       fbp: norm(body.fbp),

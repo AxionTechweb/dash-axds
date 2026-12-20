@@ -249,6 +249,7 @@ export default async function VisitantesPage({ searchParams }: { searchParams: P
                 content: e.utm_content,
               },
               referrer: e.referrer,
+              cameFrom: e.event_referrer,
             }))}
           />
         </Card>
