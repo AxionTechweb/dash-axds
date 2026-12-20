@@ -455,7 +455,7 @@ a da conta PayT.
 
 ## Tracker (/tracker, Operação) — chat com IA (OpenAI)
 
-- Decisão do dono (19/12/2026): usa a **API da OpenAI (GPT)**, não o Claude. SDK oficial `openai`, Chat Completions
+- Decisão do dono (19/12/2026): usa a **API da OpenAI (GPT)**, não o Claude. SDK oficial `openai`, Responses API (`store: false`; a Chat Completions recusava modelos novos com 400)
   com ferramentas (function calling), laço de até 6 rodadas no próprio Worker (`src/lib/tracker/chat.ts`).
 - Configuração da INSTÂNCIA (`tracker_settings`, migration 0020, linha única): chave cifrada, modelo (texto livre — o
   nome que a conta OpenAI tiver; nada fixo no código), avatar (data URL ≤ 300 KB, PNG/JPG/WebP pelos primeiros bytes) e

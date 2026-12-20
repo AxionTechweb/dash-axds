@@ -37,34 +37,33 @@ export async function runTrackerChat(input: {
   const client = new OpenAI({ apiKey: input.apiKey, timeout: 90_000, maxRetries: 1 });
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
-  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: systemPrompt(input.areaName, input.currency, today) },
-    ...input.history.map((m) => ({ role: m.role, content: m.content }) as OpenAI.Chat.Completions.ChatCompletionMessageParam),
-  ];
+  // Responses API: a API atual da OpenAI, que aceita todos os modelos (alguns novos não
+  // respondem pela Chat Completions). store: false — nada fica guardado na OpenAI.
+  const conversation: OpenAI.Responses.ResponseInputItem[] = input.history.map((m) => ({ role: m.role, content: m.content }));
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const completion = await client.chat.completions.create({
+    const response = await client.responses.create({
       model: input.model,
-      messages,
+      instructions: systemPrompt(input.areaName, input.currency, today),
+      input: conversation,
       tools: TRACKER_TOOLS,
       tool_choice: round === MAX_TOOL_ROUNDS ? "none" : "auto",
+      store: false,
     });
-    const msg = completion.choices[0]?.message;
-    if (!msg) return { reply: "Não recebi resposta da IA. Tente de novo." };
 
-    const calls = (msg.tool_calls ?? []).filter((c) => c.type === "function");
+    const calls = response.output.filter((o): o is OpenAI.Responses.ResponseFunctionToolCall => o.type === "function_call");
     if (calls.length === 0) {
-      return { reply: msg.content?.trim() || "Não consegui montar uma resposta. Tente reformular a pergunta." };
+      return { reply: response.output_text?.trim() || "Não consegui montar uma resposta. Tente reformular a pergunta." };
     }
 
-    messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: calls });
     const results = await Promise.all(
       calls.map(async (c) => ({
-        id: c.id,
-        content: await runTrackerTool({ areaId: input.areaId }, c.function.name, c.function.arguments),
+        callId: c.call_id,
+        output: await runTrackerTool({ areaId: input.areaId }, c.name, c.arguments),
       })),
     );
-    for (const r of results) messages.push({ role: "tool", tool_call_id: r.id, content: r.content });
+    for (const c of calls) conversation.push({ type: "function_call", call_id: c.call_id, name: c.name, arguments: c.arguments });
+    for (const r of results) conversation.push({ type: "function_call_output", call_id: r.callId, output: r.output });
   }
   return { reply: "A pergunta precisou de consultas demais. Tente algo mais específico." };
 }

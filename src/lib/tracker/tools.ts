@@ -370,14 +370,18 @@ const periodProps = {
 };
 const limitProp = { type: "integer", minimum: 1, maximum: MAX_ROWS, description: "Máximo de linhas (padrão 20)." };
 
-function tool(name: string, description: string, properties: Record<string, unknown>, required: string[]): OpenAI.Chat.Completions.ChatCompletionFunctionTool {
+function tool(name: string, description: string, properties: Record<string, unknown>, required: string[]): OpenAI.Responses.FunctionTool {
   return {
     type: "function",
-    function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
+    name,
+    description,
+    // strict: false — o modo estrito exige todos os campos em "required", e aqui vários são opcionais.
+    strict: false,
+    parameters: { type: "object", properties, required, additionalProperties: false },
   };
 }
 
-export const TRACKER_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+export const TRACKER_TOOLS: OpenAI.Responses.FunctionTool[] = [
   tool(
     "resumo",
     "Visão geral do período: vendas por status, faturamento, ticket médio, investimento na Meta, ROAS, CPA, leads e visitantes.",

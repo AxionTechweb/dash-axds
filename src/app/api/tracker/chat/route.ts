@@ -72,7 +72,12 @@ export async function POST(request: Request) {
     if (err instanceof OpenAI.AuthenticationError) return json({ error: "A chave da OpenAI foi recusada. Confira em Integrações." }, 502);
     if (err instanceof OpenAI.NotFoundError) return json({ error: `O modelo "${creds.model}" não existe ou a chave não tem acesso a ele.` }, 502);
     if (err instanceof OpenAI.RateLimitError) return json({ error: "A OpenAI recusou por limite de uso ou falta de créditos na conta." }, 502);
-    if (err instanceof OpenAI.APIError) return json({ error: `A OpenAI respondeu com erro (${err.status ?? "?"}). Tente de novo.` }, 502);
+    if (err instanceof OpenAI.APIError) {
+      // A mensagem da OpenAI diz o motivo (modelo sem suporte, parâmetro recusado…) e não traz segredo.
+      const detail = (err.error as { message?: string } | undefined)?.message ?? err.message;
+      console.error("[tracker] OpenAI", err.status, detail);
+      return json({ error: `A OpenAI respondeu com erro (${err.status ?? "?"}): ${String(detail).slice(0, 300)}` }, 502);
+    }
     console.error("[tracker] falha:", err instanceof Error ? err.message : err);
     return json({ error: "Não consegui falar com a OpenAI agora. Tente de novo." }, 502);
   }
