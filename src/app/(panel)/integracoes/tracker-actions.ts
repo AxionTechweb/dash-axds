@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { getAccess } from "@/lib/access";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getTrackerCredentials, getTrackerPublic, saveTrackerSettings } from "@/lib/tracker/settings";
+import { getTrackerPublic, getTrackerStoredKey, saveTrackerSettings } from "@/lib/tracker/settings";
 
 export type TrackerFormState = { error?: string; ok?: string };
 
@@ -42,7 +42,7 @@ export async function saveTrackerAction(_prev: TrackerFormState, formData: FormD
   if (!apiKey && !current.keyHint) return { error: "Cole a chave da API da OpenAI." };
 
   // Confere chave + modelo antes de salvar (GET /models/{modelo}, só leitura).
-  const keyToTest = apiKey ?? (await getTrackerCredentials())?.apiKey ?? null;
+  const keyToTest = apiKey ?? (await getTrackerStoredKey());
   if (keyToTest) {
     try {
       await new OpenAI({ apiKey: keyToTest, timeout: 15_000, maxRetries: 0 }).models.retrieve(model);
@@ -80,4 +80,39 @@ export async function saveTrackerAction(_prev: TrackerFormState, formData: FormD
   revalidatePath("/integracoes");
   revalidatePath("/tracker");
   return { ok: enabled ? "Tracker ativo." : "Salvo (Tracker desligado)." };
+}
+
+/** Modelos que claramente não servem para chat (embeddings, áudio, imagem, moderação...). */
+const NON_CHAT = /(embedding|whisper|tts|dall-e|davinci|babbage|moderation|image|audio|realtime|transcribe|search|computer-use|sora)/i;
+
+export type TrackerModelsResult = { models?: string[]; error?: string };
+
+/**
+ * Lista os modelos da conta OpenAI (GET /models, só leitura) para o campo Modelo.
+ * Usa a chave digitada (ainda não salva) ou a guardada. Só admin.
+ */
+export async function listTrackerModelsAction(typedKey: string): Promise<TrackerModelsResult> {
+  const access = await getAccess();
+  if (!access?.isAdmin) return { error: "Só a equipe admin configura o Tracker." };
+  const key = typedKey.trim();
+  if (key && !/^sk-[A-Za-z0-9_-]{20,300}$/.test(key)) return { error: "Cole a chave inteira (começa com sk-) para ver os modelos." };
+  const apiKey = key || (await getTrackerStoredKey());
+  if (!apiKey) return { error: "Cole a chave da OpenAI para ver os modelos." };
+  try {
+    const client = new OpenAI({ apiKey, timeout: 15_000, maxRetries: 0 });
+    const all: { id: string; created: number }[] = [];
+    for await (const m of client.models.list()) {
+      all.push({ id: m.id, created: m.created });
+      if (all.length >= 500) break;
+    }
+    const models = all
+      .filter((m) => !NON_CHAT.test(m.id))
+      .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id))
+      .map((m) => m.id);
+    return { models };
+  } catch (err) {
+    if (err instanceof OpenAI.AuthenticationError) return { error: "A OpenAI recusou a chave." };
+    if (err instanceof OpenAI.APIError) return { error: `A OpenAI respondeu com erro (${err.status ?? "?"}).` };
+    return { error: "Não consegui falar com a OpenAI. Tente de novo." };
+  }
 }

@@ -61,6 +61,17 @@ export async function getTrackerCredentials(): Promise<{ apiKey: string; model: 
   }
 }
 
+/** Chave guardada, decifrada, mesmo com o Tracker desligado (Integrações). */
+export async function getTrackerStoredKey(): Promise<string | null> {
+  const row = await readRow();
+  if (!row?.api_key) return null;
+  try {
+    return await decryptSecret(row.api_key);
+  } catch {
+    return null;
+  }
+}
+
 /** Salva. `apiKey` vazio mantém a chave atual; `avatar` undefined mantém o atual, null remove. */
 export async function saveTrackerSettings(input: {
   enabled: boolean;
