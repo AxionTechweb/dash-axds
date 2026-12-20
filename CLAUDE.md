@@ -130,7 +130,9 @@ Guardamos em claro **apenas o necessário para o match** de compra ao visitante:
 
 Não coletamos mais do que isso. Exibição na UI é **mascarada**. GEO vem dos headers da
 Vercel (país/estado/cidade), sem provedor externo. Nenhum dado é enviado a plataformas
-externas por este sistema.
+externas por este sistema, **com uma exceção decidida em 19/12/2026: o Tracker** (chat com IA,
+abaixo) manda à OpenAI só números, nomes de campanha/anúncio/produto e contatos **mascarados**
+(`maskEmail`/`maskPhone`) — nunca nome, e-mail ou telefone em claro. Nasce desligado.
 
 ## Modelo de dados
 
@@ -450,6 +452,18 @@ a da conta PayT.
   pitch, replay, MQL. Grupo vira automático na Fase 2 (Evolution: mensagem com ref → telefone ↔ visitante → link do grupo).
 - Contas puras em `src/lib/webinars/model.ts` (sem base = null = "—"); carga em `src/lib/webinars/index.ts`; `audit_log`
   `webinar.create/update/delete`.
+
+## Tracker (/tracker, Operação) — chat com IA (OpenAI)
+
+- Decisão do dono (19/12/2026): usa a **API da OpenAI (GPT)**, não o Claude. SDK oficial `openai`, Chat Completions
+  com ferramentas (function calling), laço de até 6 rodadas no próprio Worker (`src/lib/tracker/chat.ts`).
+- Configuração da INSTÂNCIA (`tracker_settings`, migration 0020, linha única): chave cifrada, modelo (texto livre — o
+  nome que a conta OpenAI tiver; nada fixo no código), avatar (data URL ≤ 300 KB, PNG/JPG/WebP pelos primeiros bytes) e
+  liga/desliga. Só admin edita, em Integrações › Tracker; ao salvar confere chave+modelo com `GET /models/{modelo}`.
+- Todos usam, por área: a rota `POST /api/tracker/chat` (Origin do painel, login, 40 perguntas/h por usuário) usa a
+  área ATIVA da sessão — a IA nunca escolhe a área. Conversa só no navegador (sessionStorage por área), nada no servidor.
+- Ferramentas só de leitura em `src/lib/tracker/tools.ts`: `resumo`, `campanhas` (Meta + vendas last click por ad_id),
+  `vendas`, `leads`, `visitas`, `webinarios`. Períodos em dias de Brasília; contatos mascarados; até 50 linhas.
 
 ## Regras e cron (Fase 7)
 

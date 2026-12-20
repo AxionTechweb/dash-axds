@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { Card, CardHeader, CardLabel } from "@/components/ui/card";
+import { getAccess } from "@/lib/access";
 import { getActiveArea } from "@/lib/areas";
 import { getPlatform } from "@/lib/checkout/platforms";
 import { WEBHOOK_EVENTS } from "@/lib/public-api/events";
@@ -19,6 +20,7 @@ import {
   listLeadMessageLog,
 } from "@/lib/meta/lead-autosend";
 import { getLeadgenWebhook } from "@/lib/meta/leadgen-webhook";
+import { getTrackerPublic } from "@/lib/tracker/settings";
 
 import { ApiPublicConnect } from "./api-public-connect";
 import { CapiConnect } from "./capi-connect";
@@ -28,6 +30,7 @@ import { LeadMessageConnect } from "./lead-message-connect";
 import { CopyBox } from "./integration-forms";
 import { MetaConnect, type AccountRow } from "./meta-connect";
 import { MetaWaConnect } from "./meta-wa-connect";
+import { TrackerConnect } from "./tracker-connect";
 import { VturbConnect, type VturbPlayerRow } from "./vturb-connect";
 import { WhatsappConnect } from "./whatsapp-connect";
 
@@ -57,6 +60,7 @@ export default async function IntegracoesPage() {
 
   const supabase = await createClient();
   const baseUrl = await getBaseUrl();
+  const [access, tracker] = await Promise.all([getAccess(), getTrackerPublic()]);
 
   const [
     { data: accountsData },
@@ -251,6 +255,17 @@ export default async function IntegracoesPage() {
           configured={configured}
         />
       </Card>
+
+      {/* Tracker (chat com IA) — da instância, só admin configura */}
+      {access?.isAdmin ? (
+        <Card id="tracker">
+          <CardHeader>
+            <CardLabel>Tracker · chat com IA</CardLabel>
+            <span className="micro-label">OpenAI · {tracker.enabled && tracker.configured ? "ativo" : "desligado"}</span>
+          </CardHeader>
+          <TrackerConnect enabled={tracker.enabled} model={tracker.model} keyHint={tracker.keyHint} avatar={tracker.avatar} />
+        </Card>
+      ) : null}
 
       {/* 3 — Rastreamento próprio (opcional) — vira a aba "Eventos" de /vendas */}
       <Card>

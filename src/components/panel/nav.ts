@@ -1,4 +1,5 @@
 import {
+  Bot,
   FileBarChart,
   FileSignature,
   Flame,
@@ -62,6 +63,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/vturb", label: "Vturb", icon: Video, section: "analise" },
   { href: "/disparos", label: "Disparos", icon: Send, section: "operacao" },
   { href: "/emails", label: "E-mails", icon: Mail, section: "operacao" },
+  { href: "/tracker", label: "Tracker", icon: Bot, section: "operacao" },
   { href: "/integracoes", label: "Integrações", icon: Plug, section: "operacao" },
   { href: "/regras", label: "Regras", icon: Zap, section: "operacao" },
   { href: "/contratos", label: "Contratos e NFs", icon: FileSignature, section: "operacao", adminOnly: true },
