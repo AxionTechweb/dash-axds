@@ -192,6 +192,7 @@ export default async function CampanhasPage({
         entity.impressions > 0
           ? (entity.spend / entity.impressions) * 1000
           : 0,
+      reach: entity.reach ?? null,
       frequency:
         entity.reach != null && entity.reach > 0 ? entity.impressions / entity.reach : null,
       ctr:
@@ -411,6 +412,7 @@ export default async function CampanhasPage({
               <span className="micro-label">Campanha</span>
             </div>
             <CampaignsTable
+              areaId={activeArea.id}
               rows={drillDown.campaignRow ? [drillDown.campaignRow] : []}
               currency={currency}
               budgetCurrency={accountCurrency}
@@ -425,6 +427,7 @@ export default async function CampanhasPage({
               </span>
             </div>
             <CampaignsTable
+              areaId={activeArea.id}
               rows={drillDown.adsetRows}
               currency={currency}
               budgetCurrency={accountCurrency}
@@ -439,6 +442,7 @@ export default async function CampanhasPage({
               </span>
             </div>
             <CampaignsTable
+              areaId={activeArea.id}
               rows={drillDown.adRows}
               currency={currency}
               budgetCurrency={accountCurrency}
@@ -449,6 +453,7 @@ export default async function CampanhasPage({
       ) : (
         <Card>
           <CampaignsTable
+              areaId={activeArea.id}
             rows={rows}
             currency={currency}
             budgetCurrency={accountCurrency}

@@ -54,6 +54,8 @@ export type TableRow = {
   roas: number;
   cpa: number;
   cpm: number;
+  /** Pessoas únicas alcançadas (Meta, no nível da linha); null = indisponível. */
+  reach: number | null;
   /** Impressões ÷ alcance; null = alcance indisponível. */
   frequency: number | null;
   ctr: number;
@@ -199,6 +201,14 @@ export const METRICS: MetricDef[] = [
     value: (r) => r.impressions,
     format: (r) => formatNumber(r.impressions),
     total: (rows) => formatNumber(rows.reduce((s, r) => s + r.impressions, 0)),
+  },
+  {
+    // Sem total no rodapé: a mesma pessoa pode ter sido alcançada por várias linhas.
+    id: "reach",
+    label: "Alcance",
+    numeric: true,
+    value: (r) => r.reach ?? -1,
+    format: (r) => (r.reach == null ? "—" : formatNumber(r.reach)),
   },
   {
     id: "cpm",
@@ -408,6 +418,7 @@ const DEFAULT_VISIBLE_IDS = new Set([
   "formLeads",
   "cpa",
   "impressions",
+  "reach",
   "cpm",
   "frequency",
   "ctr",
@@ -420,11 +431,14 @@ const DEFAULT_HIDDEN_IDS = ALL_METRIC_IDS.filter(
 const PAGE_SIZE = 25;
 
 export function CampaignsTable({
+  areaId,
   rows,
   currency,
   budgetCurrency,
   canEdit,
 }: {
+  /** Área ativa: as colunas escolhidas valem só para ela. */
+  areaId: string;
   rows: TableRow[];
   /** Símbolo usado para exibir as métricas (filtro de moeda). */
   currency: string;
@@ -433,7 +447,7 @@ export function CampaignsTable({
   canEdit: boolean;
 }) {
   const { fullOrder, hiddenIds, activeColumnIds, setPrefs, resetToDefault } =
-    useColumnPreferences(ALL_METRIC_IDS, DEFAULT_HIDDEN_IDS);
+    useColumnPreferences(areaId, ALL_METRIC_IDS, DEFAULT_HIDDEN_IDS);
   const [customizerOpen, setCustomizerOpen] = useState(false);
 
   const activeColumns = useMemo(
