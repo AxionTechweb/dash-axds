@@ -1,6 +1,6 @@
 /**
  * Textos das páginas públicas (login, senha, checkout) em PT, ES e EN.
- * O painel logado continua em português por enquanto.
+ * O painel logado usa os dicionários de ./panel (ver panel-i18n.tsx).
  */
 export const LOCALES = ["pt", "es", "en"] as const;
 export type Locale = (typeof LOCALES)[number];

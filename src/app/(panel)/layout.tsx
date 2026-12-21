@@ -6,10 +6,12 @@ import { MobileDock } from "@/components/panel/mobile-dock";
 import { NavLoader } from "@/components/panel/nav-loader";
 import { Sidebar } from "@/components/panel/sidebar";
 import { ValuesProvider } from "@/components/panel/values-context";
+import { PanelI18n } from "@/components/panel-i18n";
 import { getAccess } from "@/lib/access";
 import { getActiveArea, getAreas } from "@/lib/areas";
 import { displayName, getCurrentUser } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
+import { getLocale } from "@/lib/i18n/server";
 import { getRevenueTotal } from "@/lib/metrics";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 
@@ -29,11 +31,12 @@ export default async function PanelLayout({
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
   // Tudo que depende só da área sai em paralelo (antes eram 3 etapas em fila).
-  const [access, branding, areas, activeArea] = await Promise.all([
+  const [access, branding, areas, activeArea, locale] = await Promise.all([
     getAccess(),
     getBranding(),
     getAreas(),
     getActiveArea(),
+    getLocale(),
   ]);
 
   const [settings, revenue] = activeArea
@@ -53,10 +56,12 @@ export default async function PanelLayout({
     activeArea,
     userEmail: user.email ?? "",
     isAdmin: access?.isAdmin === true,
+    locale,
   };
 
   return (
     <ValuesProvider>
+      <PanelI18n locale={locale} />
       <Sidebar {...sidebarProps} />
 
       <div className="lg:pl-64">
@@ -76,7 +81,7 @@ export default async function PanelLayout({
           ) : null}
         </main>
       </div>
-      <MobileDock userEmail={user.email ?? ""} isAdmin={access?.isAdmin === true} />
+      <MobileDock userEmail={user.email ?? ""} isAdmin={access?.isAdmin === true} locale={locale} />
       {/* useSearchParams exige Suspense no App Router. */}
       <Suspense fallback={null}>
         <NavLoader />

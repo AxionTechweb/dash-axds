@@ -59,7 +59,7 @@ export function GoalProgress({
     return (
       <div className="hidden min-w-56 flex-col gap-1.5 md:flex">
         <div className="flex items-center justify-between gap-2">
-          <span className="micro-label">Meta</span>
+          <span className="micro-label" data-i18n="Meta (faturamento)">Meta</span>
           <div className="flex items-center gap-1">
             <input
               autoFocus
@@ -114,7 +114,7 @@ export function GoalProgress({
         title="Editar meta de faturamento"
         className="group flex items-baseline justify-between gap-3 text-left"
       >
-        <span className="micro-label">Meta</span>
+        <span className="micro-label" data-i18n="Meta (faturamento)">Meta</span>
         <span className="sensitive flex items-center gap-1 font-mono text-[11px] text-muted-foreground group-hover:text-foreground">
           {formatCurrency(revenue, currency)} / {formatCurrency(goal, currency)}
           <Pencil className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />

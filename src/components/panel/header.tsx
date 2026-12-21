@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import type { Area } from "@/lib/areas";
 import type { Branding } from "@/lib/branding";
+import type { Locale } from "@/lib/i18n/dict";
 
 import { GoalProgress } from "./goal-progress";
 import { HideValuesButton, RefreshButton } from "./header-actions";
@@ -17,6 +18,7 @@ type HeaderProps = {
   activeArea: Area | null;
   userEmail: string;
   isAdmin: boolean;
+  locale: Locale;
   /** Faturamento do período. */
   revenue: number;
   /** Meta de faturamento (settings da área é a fonte da verdade). */
@@ -31,6 +33,7 @@ export function Header({
   activeArea,
   userEmail,
   isAdmin,
+  locale,
   revenue,
   goal,
   currency,
@@ -47,6 +50,7 @@ export function Header({
             activeArea={activeArea}
             userEmail={userEmail}
             isAdmin={isAdmin}
+            locale={locale}
           />
         ) : null}
 

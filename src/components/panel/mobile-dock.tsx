@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { signOut } from "@/app/(panel)/actions";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import type { Locale } from "@/lib/i18n/dict";
 import { cn } from "@/lib/utils";
 
 import { navItemsFor } from "./nav";
@@ -18,7 +20,15 @@ import { ThemeToggle } from "./theme-toggle";
  */
 const PINNED_HREFS = ["/dashboard", "/campanhas", "/vendas"];
 
-export function MobileDock({ userEmail, isAdmin }: { userEmail: string; isAdmin: boolean }) {
+export function MobileDock({
+  userEmail,
+  isAdmin,
+  locale,
+}: {
+  userEmail: string;
+  isAdmin: boolean;
+  locale: Locale;
+}) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
@@ -93,6 +103,9 @@ export function MobileDock({ userEmail, isAdmin }: { userEmail: string; isAdmin:
               ))}
             </div>
 
+            <div className="mt-3 flex justify-center border-t border-border pt-3">
+              <LanguageSwitcher locale={locale} label="Idioma" reload />
+            </div>
             <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={userEmail}>
                 {userEmail}

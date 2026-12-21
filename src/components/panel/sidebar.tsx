@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 
 import { AreaSwitcher } from "./area-switcher";
 import { NAV_SECTIONS, navItemsFor } from "./nav";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import type { Locale } from "@/lib/i18n/dict";
+
 import { ThemeToggle } from "./theme-toggle";
 
 type SidebarProps = {
@@ -21,6 +24,7 @@ type SidebarProps = {
   areas: Area[];
   activeArea: Area | null;
   userEmail: string;
+  locale: Locale;
   isAdmin: boolean;
 };
 
@@ -87,6 +91,7 @@ function SidebarContent({
   areas,
   activeArea,
   userEmail,
+  locale,
   isAdmin,
   onNavigate,
 }: SidebarProps & { onNavigate?: () => void }) {
@@ -139,6 +144,10 @@ function SidebarContent({
             {userEmail}
           </span>
           <ThemeToggle />
+        </div>
+
+        <div className="mb-1.5">
+          <LanguageSwitcher locale={locale} label="Idioma" reload />
         </div>
 
         <form action={signOut}>

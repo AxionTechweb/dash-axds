@@ -21,15 +21,28 @@ function saveLocaleCookie(next: Locale) {
 /**
  * Seletor PT/ES/EN das páginas públicas. Grava o cookie `lang` (1 ano) no
  * domínio-pai quando houver (vale para dash., checkout. etc.) e recarrega
- * os componentes de servidor.
+ * os componentes de servidor. No painel (`reload`) recarrega a página: a
+ * tradução de lá é aplicada sobre o texto em português (ver panel-i18n.tsx).
  */
-export function LanguageSwitcher({ locale, label }: { locale: Locale; label: string }) {
+export function LanguageSwitcher({
+  locale,
+  label,
+  reload = false,
+}: {
+  locale: Locale;
+  label: string;
+  reload?: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   function choose(next: Locale) {
     if (next === locale) return;
     saveLocaleCookie(next);
+    if (reload) {
+      window.location.reload();
+      return;
+    }
     startTransition(() => router.refresh());
   }
 
