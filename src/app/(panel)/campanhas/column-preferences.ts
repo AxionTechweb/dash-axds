@@ -16,7 +16,13 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
  * menos as ocultas.
  */
 
-const STORAGE_KEY = "campanhas:colunas:v2";
+/**
+ * Uma preferência POR ÁREA: esconder uma coluna numa área não mexe nas outras.
+ * A chave antiga (sem área) era única para todas; ela só serve de ponto de
+ * partida para a área que ainda não tem a sua, e nunca é gravada de novo.
+ */
+const LEGACY_KEY = "campanhas:colunas:v2";
+const storageKey = (areaId: string) => `${LEGACY_KEY}:${areaId}`;
 
 type StoredPrefs = { order: string[]; hidden: string[] };
 
@@ -32,30 +38,32 @@ function subscribe(onChange: () => void) {
 // useSyncExternalStore exige o MESMO objeto enquanto o valor não muda — antes
 // cada leitura fazia JSON.parse e devolvia objeto novo, o React entendia como
 // mudança infinita e a página quebrava ("Maximum update depth exceeded") pra
-// quem já tinha salvo a personalização de colunas. Cache pela string crua.
-let cachedRaw: string | null = null;
-let cachedPrefs: StoredPrefs | null = null;
+// quem já tinha salvo a personalização de colunas. Cache pela string crua, por chave.
+const cache = new Map<string, { raw: string | null; prefs: StoredPrefs | null }>();
 
-function readStored(): StoredPrefs | null {
+function readStored(areaId: string): StoredPrefs | null {
   let raw: string | null = null;
+  const key = storageKey(areaId);
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(key) ?? localStorage.getItem(LEGACY_KEY);
   } catch {
     return null;
   }
-  if (raw === cachedRaw) return cachedPrefs;
-  cachedRaw = raw;
-  cachedPrefs = null;
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
-    if (Array.isArray(parsed.order) && Array.isArray(parsed.hidden)) {
-      cachedPrefs = { order: parsed.order, hidden: parsed.hidden };
+  const hit = cache.get(key);
+  if (hit && hit.raw === raw) return hit.prefs;
+  let prefs: StoredPrefs | null = null;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
+      if (Array.isArray(parsed.order) && Array.isArray(parsed.hidden)) {
+        prefs = { order: parsed.order, hidden: parsed.hidden };
+      }
+    } catch {
+      // preferência corrompida — volta ao default
     }
-  } catch {
-    // preferência corrompida — volta ao default
   }
-  return cachedPrefs;
+  cache.set(key, { raw, prefs });
+  return prefs;
 }
 
 /** No servidor (e enquanto não há preferência salva) usa o default do chamador. */
@@ -63,9 +71,9 @@ function getServerSnapshot(): StoredPrefs | null {
   return null;
 }
 
-function writeStored(prefs: StoredPrefs) {
+function writeStored(areaId: string, prefs: StoredPrefs) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(storageKey(areaId), JSON.stringify(prefs));
   } catch {
     // ignora — preferência de UI, não é crítico persistir
   }
@@ -73,6 +81,7 @@ function writeStored(prefs: StoredPrefs) {
 }
 
 export function useColumnPreferences(
+  areaId: string,
   allIds: string[],
   defaultHiddenIds: string[],
 ): {
@@ -84,7 +93,8 @@ export function useColumnPreferences(
   setPrefs: (order: string[], hidden: string[]) => void;
   resetToDefault: () => void;
 } {
-  const stored = useSyncExternalStore(subscribe, readStored, getServerSnapshot);
+  const read = useCallback(() => readStored(areaId), [areaId]);
+  const stored = useSyncExternalStore(subscribe, read, getServerSnapshot);
 
   const fullOrder = useMemo(() => {
     const base = stored?.order ?? allIds;
@@ -106,13 +116,13 @@ export function useColumnPreferences(
   );
 
   const setPrefs = useCallback(
-    (order: string[], hidden: string[]) => writeStored({ order, hidden }),
-    [],
+    (order: string[], hidden: string[]) => writeStored(areaId, { order, hidden }),
+    [areaId],
   );
 
   const resetToDefault = useCallback(
-    () => writeStored({ order: allIds, hidden: defaultHiddenIds }),
-    [allIds, defaultHiddenIds],
+    () => writeStored(areaId, { order: allIds, hidden: defaultHiddenIds }),
+    [areaId, allIds, defaultHiddenIds],
   );
 
   return { fullOrder, hiddenIds, activeColumnIds, setPrefs, resetToDefault };
