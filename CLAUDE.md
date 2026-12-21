@@ -576,6 +576,11 @@ Sem CLI: cole `supabase/setup.sql` no SQL Editor (aplica tudo) e depois
   1 GB, só no formato único): o vídeo sobe em partes por `POST /api/meta/video` (start/transfer/finish do
   `/advideos`, tamanho de cada parte decidido pela Meta), a capa é um quadro do vídeo gerado no navegador e
   enviado como imagem, e o criativo (`video_data`) só é criado quando a Meta termina de processar (até 150 s).
+- **Criativo dinâmico** (formato `dynamic`): conjunto PRÓPRIO com `is_dynamic_creative: true` e 1 anúncio, criativo com
+  `asset_feed_spec` (até 10 imagens + 10 vídeos, 5 textos, 5 títulos; `ad_formats` SINGLE_IMAGE/SINGLE_VIDEO/AUTOMATIC_FORMAT).
+  **Mídia flexível** (`flexible`): anúncio com `creative_asset_groups_spec` (1 grupo; textos `primary_text`/`headline`), só
+  objetivo Vendas. Os dois só com destino no site. O `object_story_spec` enviado junto da mídia flexível não está na doc da
+  Meta (ela mostra "...") — usamos `page_id` + `link_data`; conferir com uma campanha real.
 - Páginas, pixels e campanhas vêm da própria conta (`promote_pages`, `adspixels`, `campaigns`).
 - Criada PAUSADA; "Ativar assim que criar" exige confirmação e tudo vai para `audit_log`
   (`meta.create_campaign` / `meta.duplicate_campaign`). Público fixo: Brasil, idade e gênero.

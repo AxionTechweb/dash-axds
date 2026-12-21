@@ -61,3 +61,12 @@ export function messageDestinationType(dests: MessageDestination[]): string | nu
 /** Carrossel: a Meta aceita de 2 a 10 cartões. */
 export const CAROUSEL_MIN_CARDS = 2;
 export const CAROUSEL_MAX_CARDS = 10;
+
+/**
+ * Criativo dinâmico (ad set com is_dynamic_creative + asset_feed_spec) e Mídia
+ * flexível (anúncio com creative_asset_groups_spec). Limites da doc da Meta:
+ * até 10 imagens e 10 vídeos, até 5 textos principais e 5 títulos.
+ * Mídia flexível só existe no objetivo Vendas (OUTCOME_SALES) pela API.
+ */
+export const MULTI_MEDIA_MAX = 10;
+export const MULTI_TEXT_MAX = 5;

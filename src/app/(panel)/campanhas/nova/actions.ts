@@ -11,6 +11,8 @@ import {
   DEFAULT_URL_TAGS,
   GOAL_OPTIONS,
   MESSAGE_DESTINATIONS,
+  MULTI_MEDIA_MAX,
+  MULTI_TEXT_MAX,
   type CampaignGoal,
   type MessageDestination,
 } from "@/lib/meta/create-config";
@@ -22,6 +24,7 @@ import {
   loadExistingPosts,
   uploadAdImage,
   type CarouselCard,
+  type MediaItem,
   type CreativeInput,
   type ExistingPost,
   type PostSource,
@@ -154,19 +157,50 @@ export async function createCampaignAction(
     const clip = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
 
     const isHash = (value: string) => /^[a-f0-9]{16,64}$/i.test(value);
-    const format = item.format === "carousel" ? "carousel" : item.format === "post" ? "post" : "single";
+    const format: CreativeInput["format"] =
+      item.format === "carousel" || item.format === "post" || item.format === "dynamic" || item.format === "flexible"
+        ? item.format
+        : "single";
     const imageHash = clip(item.imageHash, 100);
     const videoId = format === "single" ? clip(item.videoId, 40) || null : null;
     if (videoId && !/^\d+$/.test(videoId)) return { error: `${label}: vídeo inválido, envie de novo.` };
     const primaryText = clip(item.primaryText, 2000);
     const headline = clip(item.headline, 255);
     const cta = clip(item.cta, 30);
-    if (!primaryText && format !== "post") return { error: `${label}: escreva o texto principal.` };
+    if (!primaryText && (format === "single" || format === "carousel")) return { error: `${label}: escreva o texto principal.` };
     if (!usesMessages && !CTA_IDS.includes(cta)) return { error: `${label}: botão inválido.` };
 
     let post: CreativeInput["post"] = null;
     const cards: CarouselCard[] = [];
-    if (format === "post") {
+    const media: MediaItem[] = [];
+    let texts: string[] = [];
+    let headlines: string[] = [];
+    if (format === "dynamic" || format === "flexible") {
+      const name = format === "dynamic" ? "Criativo dinâmico" : "Mídia flexível";
+      if (usesMessages) return { error: `${label}: ${name} só funciona com destino no site, não em mensagens.` };
+      if (format === "flexible" && goal !== "sales") {
+        return { error: `${label}: a Meta só aceita Mídia flexível no objetivo Vendas.` };
+      }
+      const rawMedia = Array.isArray(item.media) ? item.media : [];
+      for (const rawItem of rawMedia.slice(0, MULTI_MEDIA_MAX * 2)) {
+        const m = (rawItem ?? {}) as Record<string, unknown>;
+        const hash = clip(m.imageHash, 100);
+        const vid = clip(m.videoId, 40) || null;
+        if (!isHash(hash) || (vid && !/^\d+$/.test(vid))) return { error: `${label}: mídia inválida, envie de novo.` };
+        media.push({ imageHash: hash, videoId: vid });
+      }
+      const images = media.filter((m) => !m.videoId).length;
+      if (media.length === 0) return { error: `${label}: envie ao menos uma imagem ou vídeo.` };
+      if (images > MULTI_MEDIA_MAX || media.length - images > MULTI_MEDIA_MAX) {
+        return { error: `${label}: no máximo ${MULTI_MEDIA_MAX} imagens e ${MULTI_MEDIA_MAX} vídeos.` };
+      }
+      const list = (value: unknown, max: number) =>
+        (Array.isArray(value) ? value : []).map((v) => clip(v, max)).filter(Boolean);
+      texts = list(item.texts, 1024).slice(0, MULTI_TEXT_MAX);
+      headlines = list(item.headlines, 255).slice(0, MULTI_TEXT_MAX);
+      if (texts.length === 0) return { error: `${label}: escreva ao menos um texto principal.` };
+      if (headlines.length === 0) return { error: `${label}: escreva ao menos um título.` };
+    } else if (format === "post") {
       const raw = (item.post ?? {}) as Record<string, unknown>;
       const postId = clip(raw.id, 80);
       if (raw.source === "facebook") {
@@ -218,6 +252,9 @@ export async function createCampaignAction(
       cta,
       cards,
       post,
+      media,
+      texts,
+      headlines,
       adName: clip(item.adName, 150) || `${campaignName} - ${index + 1}`,
     });
   }

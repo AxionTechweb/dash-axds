@@ -27,6 +27,8 @@ import {
   DEFAULT_URL_TAGS,
   GOAL_OPTIONS,
   MESSAGE_DESTINATIONS,
+  MULTI_MEDIA_MAX,
+  MULTI_TEXT_MAX,
   type MessageDestination,
   type CampaignGoal,
 } from "@/lib/meta/create-config";
@@ -807,9 +809,13 @@ type CardDraft = {
 
 type CreativeDraft = {
   key: number;
-  /** Imagem única, carrossel (cards) ou post já publicado. */
-  format: "single" | "carousel" | "post";
+  /** Imagem única, carrossel (cards), post já publicado, criativo dinâmico ou mídia flexível. */
+  format: "single" | "carousel" | "post" | "dynamic" | "flexible";
   file: File | null;
+  /** Só dinâmico/flexível: várias mídias, textos e títulos. */
+  files: File[];
+  texts: string[];
+  headlines: string[];
   post: PickedPost | null;
   primaryText: string;
   headline: string;
@@ -843,7 +849,136 @@ function newCreative(base?: CreativeDraft, file: File | null = null): CreativeDr
     cta: base?.cta ?? "LEARN_MORE",
     adName: "",
     cards: [newCard(), newCard()],
+    files: [],
+    texts: [base?.primaryText ?? ""],
+    headlines: [base?.headline ?? ""],
   };
+}
+
+const isMulti = (format: CreativeDraft["format"]) => format === "dynamic" || format === "flexible";
+
+/** Lista de até MULTI_TEXT_MAX textos (texto principal ou título) com "+ adicionar". */
+function TextList({
+  label,
+  values,
+  multiline,
+  maxLength,
+  onChange,
+}: {
+  label: string;
+  values: string[];
+  multiline: boolean;
+  maxLength: number;
+  onChange: (values: string[]) => void;
+}) {
+  const set = (index: number, value: string) => onChange(values.map((v, i) => (i === index ? value : v)));
+  return (
+    <div className="space-y-2">
+      <Label>
+        {label} ({values.length} de {MULTI_TEXT_MAX})
+      </Label>
+      {values.map((value, index) => (
+        <div key={index} className="flex items-start gap-2">
+          {multiline ? (
+            <textarea
+              rows={2}
+              maxLength={maxLength}
+              value={value}
+              aria-label={`${label} ${index + 1}`}
+              onChange={(event) => set(index, event.target.value)}
+              className={TEXTAREA_CLASS}
+            />
+          ) : (
+            <Input
+              maxLength={maxLength}
+              value={value}
+              aria-label={`${label} ${index + 1}`}
+              onChange={(event) => set(index, event.target.value)}
+            />
+          )}
+          {values.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => onChange(values.filter((_, i) => i !== index))}
+              className="mt-2 text-muted-foreground hover:text-destructive"
+              aria-label={`Remover ${label.toLowerCase()} ${index + 1}`}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ))}
+      {values.length < MULTI_TEXT_MAX ? (
+        <Button type="button" variant="ghost" onClick={() => onChange([...values, ""])}>
+          <Plus className="size-4" /> Adicionar opção
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Mídias, textos e títulos do criativo dinâmico / mídia flexível. */
+function MultiFields({ item, update }: { item: CreativeDraft; update: (patch: Partial<CreativeDraft>) => void }) {
+  const images = item.files.filter((f) => !isVideoFile(f)).length;
+  const videos = item.files.length - images;
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        {item.format === "dynamic"
+          ? "A Meta combina as mídias, textos e títulos e mostra a melhor combinação para cada pessoa. Vira um conjunto próprio com 1 anúncio (regra da Meta)."
+          : "Várias mídias num anúncio só: a Meta escolhe qual mostrar para cada pessoa e posicionamento. Só no objetivo Vendas."}
+      </p>
+      <div className="space-y-2">
+        <Label htmlFor={`c-media-${item.key}`}>
+          Imagens e vídeos ({images} de {MULTI_MEDIA_MAX} imagens · {videos} de {MULTI_MEDIA_MAX} vídeos)
+        </Label>
+        <Input
+          id={`c-media-${item.key}`}
+          type="file"
+          multiple
+          accept={MEDIA_ACCEPT}
+          onChange={(event) => {
+            const picked = Array.from(event.target.files ?? []);
+            update({ files: [...item.files, ...picked] });
+            event.target.value = "";
+          }}
+        />
+        {item.files.length ? (
+          <ul className="space-y-1">
+            {item.files.map((file, index) => (
+              <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">
+                  {isVideoFile(file) ? "Vídeo: " : "Imagem: "}
+                  {file.name} · {formatSize(file.size)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => update({ files: item.files.filter((_, i) => i !== index) })}
+                  className="hover:text-destructive"
+                >
+                  Remover
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <TextList
+        label="Texto principal"
+        values={item.texts}
+        multiline
+        maxLength={1024}
+        onChange={(texts) => update({ texts })}
+      />
+      <TextList
+        label="Título"
+        values={item.headlines}
+        multiline={false}
+        maxLength={255}
+        onChange={(headlines) => update({ headlines })}
+      />
+    </div>
+  );
 }
 
 /** Formulário + botão "Criar outra campanha" que zera tudo para a próxima. */
@@ -938,6 +1073,37 @@ function CreateCampaignFormInner({
           return;
         }
       }
+      if (isMulti(c.format)) {
+        const name = c.format === "dynamic" ? "criativo dinâmico" : "mídia flexível";
+        if (usesMessages) {
+          setUploadError(`Criativo ${index + 1}: ${name} só funciona com destino no site.`);
+          return;
+        }
+        if (c.format === "flexible" && goal !== "sales") {
+          setUploadError(`Criativo ${index + 1}: a Meta só aceita mídia flexível no objetivo Vendas.`);
+          return;
+        }
+        if (c.files.length === 0) {
+          setUploadError(`Criativo ${index + 1}: escolha ao menos uma imagem ou vídeo.`);
+          return;
+        }
+        const videos = c.files.filter(isVideoFile).length;
+        if (videos > MULTI_MEDIA_MAX || c.files.length - videos > MULTI_MEDIA_MAX) {
+          setUploadError(`Criativo ${index + 1}: no máximo ${MULTI_MEDIA_MAX} imagens e ${MULTI_MEDIA_MAX} vídeos.`);
+          return;
+        }
+        for (const file of c.files) {
+          const problem = mediaProblem(file);
+          if (problem) {
+            setUploadError(`Criativo ${index + 1} (${file.name}): ${problem}`);
+            return;
+          }
+        }
+        if (!c.texts.some((t) => t.trim()) || !c.headlines.some((t) => t.trim())) {
+          setUploadError(`Criativo ${index + 1}: escreva ao menos um texto principal e um título.`);
+          return;
+        }
+      }
       if (c.format === "carousel") {
         if (c.cards.length < CAROUSEL_MIN_CARDS || c.cards.length > CAROUSEL_MAX_CARDS) {
           setUploadError(`Criativo ${index + 1}: o carrossel precisa de ${CAROUSEL_MIN_CARDS} a ${CAROUSEL_MAX_CARDS} cartões.`);
@@ -961,7 +1127,8 @@ function CreateCampaignFormInner({
 
     // Uma imagem por requisição: fica abaixo do limite de corpo da Vercel.
     const totalImages = creatives.reduce(
-      (n, c) => n + (c.format === "carousel" ? c.cards.length : c.format === "post" ? 0 : 1),
+      (n, c) =>
+        n + (c.format === "carousel" ? c.cards.length : c.format === "post" ? 0 : isMulti(c.format) ? c.files.length : 1),
       0,
     );
     let sent = 0;
@@ -987,7 +1154,55 @@ function CreateCampaignFormInner({
         adName: item.adName,
       };
 
-      if (item.format === "post") {
+      if (isMulti(item.format)) {
+        const media: { imageHash: string; videoId: string | null }[] = [];
+        for (const file of item.files) {
+          if (!isVideoFile(file)) {
+            const hash = await uploadOne(file);
+            if (typeof hash !== "string") {
+              setProgress(null);
+              setUploadError(`Criativo ${index + 1} (${file.name}): ${hash.error}`);
+              return;
+            }
+            media.push({ imageHash: hash, videoId: null });
+            continue;
+          }
+          sent += 1;
+          const label = `Enviando mídia ${sent} de ${totalImages} (vídeo)`;
+          setProgress(`${label}: preparando a capa…`);
+          const thumb = await videoThumbnail(file);
+          if (!thumb) {
+            setProgress(null);
+            setUploadError(`Criativo ${index + 1} (${file.name}): não consegui ler o vídeo neste navegador. Tente MP4 (H.264).`);
+            return;
+          }
+          const hash = await uploadOne(thumb, true);
+          if (typeof hash !== "string") {
+            setProgress(null);
+            setUploadError(`Criativo ${index + 1} (capa de ${file.name}): ${hash.error}`);
+            return;
+          }
+          const video = await uploadVideo(accountId, file, file.name, (pct) => setProgress(`${label}: ${pct}%`));
+          if ("error" in video) {
+            setProgress(null);
+            setUploadError(`Criativo ${index + 1} (${file.name}): ${video.error}`);
+            return;
+          }
+          media.push({ imageHash: hash, videoId: video.videoId });
+        }
+        const texts = item.texts.map((t) => t.trim()).filter(Boolean);
+        const headlines = item.headlines.map((t) => t.trim()).filter(Boolean);
+        payload.push({
+          ...base,
+          primaryText: texts[0] ?? "",
+          headline: headlines[0] ?? "",
+          imageHash: "",
+          cards: [],
+          media,
+          texts,
+          headlines,
+        });
+      } else if (item.format === "post") {
         payload.push({ ...base, imageHash: "", cards: [], post: { source: item.post?.source, id: item.post?.id } });
       } else if (item.format === "carousel") {
         const cards: Record<string, string>[] = [];
@@ -1262,24 +1477,43 @@ function CreateCampaignFormInner({
                 </button>
               ) : null}
             </div>
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               {(
                 [
                   { id: "single", label: "Imagem ou vídeo" },
                   { id: "carousel", label: "Carrossel" },
                   { id: "post", label: "Usar post existente" },
+                  { id: "dynamic", label: "Criativo dinâmico" },
+                  { id: "flexible", label: "Mídia flexível" },
                 ] as const
-              ).map((f) => (
-                <label key={f.id} className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="radio"
-                    checked={item.format === f.id}
-                    onChange={() => update(item.key, { format: f.id })}
-                    className="size-4 accent-[hsl(var(--primary))]"
-                  />
-                  {f.label}
-                </label>
-              ))}
+              ).map((f) => {
+                // Dinâmico e flexível: só com destino no site; flexível só em Vendas (regra da Meta).
+                const blocked =
+                  (f.id === "dynamic" || f.id === "flexible") &&
+                  (usesMessages || (f.id === "flexible" && goal !== "sales"));
+                return (
+                  <label
+                    key={f.id}
+                    className={`flex items-center gap-2 ${blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                    title={
+                      blocked
+                        ? f.id === "flexible" && goal !== "sales"
+                          ? "Só no objetivo Vendas, com destino no site"
+                          : "Só com destino no site"
+                        : undefined
+                    }
+                  >
+                    <input
+                      type="radio"
+                      checked={item.format === f.id}
+                      disabled={blocked}
+                      onChange={() => update(item.key, { format: f.id })}
+                      className="size-4 accent-[hsl(var(--primary))]"
+                    />
+                    {f.label}
+                  </label>
+                );
+              })}
             </div>
 
             {item.format === "post" ? (
@@ -1291,6 +1525,8 @@ function CreateCampaignFormInner({
                 value={item.post}
                 onChange={(post) => update(item.key, { post })}
               />
+            ) : isMulti(item.format) ? (
+              <MultiFields item={item} update={(patch) => update(item.key, patch)} />
             ) : item.format === "single" ? (
               <div className="space-y-2">
                 <Label htmlFor={`c-image-${item.key}`}>
@@ -1376,7 +1612,7 @@ function CreateCampaignFormInner({
                 ) : null}
               </div>
             )}
-            {item.format !== "post" ? (
+            {isMulti(item.format) ? null : item.format !== "post" ? (
             <div className="space-y-2">
               <Label htmlFor={`c-text-${item.key}`}>Texto principal</Label>
               <textarea

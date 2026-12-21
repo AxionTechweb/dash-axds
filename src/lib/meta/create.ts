@@ -542,6 +542,43 @@ async function waitVideoReady(videoId: string, token: string, maxMs = 150_000): 
   }
 }
 
+/* ------------------------------------------- criativo dinâmico / mídia flexível */
+
+/** asset_feed_spec do criativo dinâmico (doc da Meta: Dynamic Creative). */
+export function dynamicAssetFeed(item: CreativeInput, link: string | null): Record<string, unknown> {
+  const images = item.media.filter((m) => !m.videoId);
+  const videos = item.media.filter((m) => m.videoId);
+  const format = images.length && videos.length ? "AUTOMATIC_FORMAT" : videos.length ? "SINGLE_VIDEO" : "SINGLE_IMAGE";
+  return {
+    images: images.map((m) => ({ hash: m.imageHash })),
+    videos: videos.map((m) => ({ video_id: m.videoId, thumbnail_hash: m.imageHash })),
+    bodies: item.texts.map((text) => ({ text })),
+    titles: item.headlines.map((text) => ({ text })),
+    link_urls: [{ website_url: link }],
+    call_to_action_types: [item.cta],
+    ad_formats: [format],
+  };
+}
+
+/** creative_asset_groups_spec da mídia flexível (doc da Meta: Flexible ad format). */
+export function flexibleGroups(item: CreativeInput, link: string | null): Record<string, unknown> {
+  return {
+    groups: [
+      {
+        images: item.media.filter((m) => !m.videoId).map((m) => ({ hash: m.imageHash })),
+        videos: item.media
+          .filter((m) => m.videoId)
+          .map((m) => ({ video_id: m.videoId, image_hash: m.imageHash })),
+        texts: [
+          ...item.texts.map((text) => ({ text, text_type: "primary_text" })),
+          ...item.headlines.map((text) => ({ text, text_type: "headline" })),
+        ],
+        call_to_action: { type: item.cta, value: { link } },
+      },
+    ],
+  };
+}
+
 /* -------------------------------------------------------------- criar campanha */
 
 export type CreateCampaignInput = {
@@ -574,8 +611,17 @@ export type CreateCampaignInput = {
 export type CreativeInput = {
   adName: string;
   primaryText: string;
-  /** "single" = imagem única; "carousel" = cartões em `cards`; "post" = post já publicado. */
-  format: "single" | "carousel" | "post";
+  /**
+   * "single" = imagem única; "carousel" = cartões em `cards`; "post" = post já publicado;
+   * "dynamic" = criativo dinâmico (conjunto próprio, a Meta combina mídias e textos);
+   * "flexible" = mídia flexível (várias mídias num anúncio, só Vendas).
+   */
+  format: "single" | "carousel" | "post" | "dynamic" | "flexible";
+  /** Só "dynamic"/"flexible": até 10 mídias (imagem = hash; vídeo = id + hash da capa). */
+  media: MediaItem[];
+  /** Só "dynamic"/"flexible": até 5 textos principais e 5 títulos (o 1º de cada = primaryText/headline). */
+  texts: string[];
+  headlines: string[];
   /** Só format "post": de onde vem e o id (FB "<pageId>_<postId>", IG id da mídia). */
   post: { source: PostSource; id: string } | null;
   headline: string;
@@ -587,6 +633,8 @@ export type CreativeInput = {
   /** Carrossel: 2 a 10 cartões (limite da Meta). */
   cards: CarouselCard[];
 };
+
+export type MediaItem = { imageHash: string; videoId: string | null };
 
 export type CarouselCard = {
   imageHash: string;
@@ -731,9 +779,25 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
   // pode apagar os outros 49. Só desfaz tudo se nenhum anúncio sair.
   const skipped: { name: string; error: string }[] = [];
 
+  // Criativo dinâmico exige um conjunto só dele (1 anúncio por conjunto, regra da Meta).
+  const regular = input.creatives.filter((c) => c.format !== "dynamic");
+  const dynamic = input.creatives.filter((c) => c.format === "dynamic");
+  const numberOf = (item: CreativeInput) => input.creatives.indexOf(item) + 1;
+
+  // Mídias de vídeo precisam estar processadas antes de entrar no criativo.
+  const mediaNotReady = async (item: CreativeInput): Promise<string | null> => {
+    for (const m of item.media) {
+      if (m.videoId) {
+        const problem = await waitVideoReady(m.videoId, token);
+        if (problem) return problem;
+      }
+    }
+    return null;
+  };
+
   // Fatias de até 50 criativos: cada fatia vira um conjunto com seus anúncios.
-  for (let start = 0; start < input.creatives.length; start += MAX_ADS_PER_ADSET) {
-    const chunk = input.creatives.slice(start, start + MAX_ADS_PER_ADSET);
+  for (let start = 0; start < regular.length; start += MAX_ADS_PER_ADSET) {
+    const chunk = regular.slice(start, start + MAX_ADS_PER_ADSET);
     const setNumber = start / MAX_ADS_PER_ADSET + 1;
 
     const adSet = await graphPost<{ id: string }>(`${actId}/adsets`, token, {
@@ -748,12 +812,49 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
     }
     const adsBefore = adIds.length;
 
-    for (const [offset, item] of chunk.entries()) {
-      const label = `Criativo ${start + offset + 1} (${item.adName})`;
+    for (const item of chunk) {
+      const label = `Criativo ${numberOf(item)} (${item.adName})`;
 
       // 3) Criativo
       const ctaFor = (link: string | null) =>
         isMessages ? messageCta : { type: item.cta, value: { link } };
+
+      // Mídia flexível: o anúncio leva um grupo com todas as mídias e textos e a
+      // Meta escolhe a combinação por pessoa e posicionamento.
+      if (item.format === "flexible") {
+        const notReady = await mediaNotReady(item);
+        if (notReady) {
+          skipped.push({ name: label, error: notReady });
+          continue;
+        }
+        const ad = await graphPost<{ id: string }>(`${actId}/ads`, token, {
+          name: item.adName,
+          adset_id: adSet.data.id,
+          creative: {
+            name: item.adName,
+            object_story_spec: {
+              page_id: input.pageId,
+              link_data: {
+                link: input.link,
+                message: item.texts[0],
+                name: item.headlines[0],
+                image_hash: item.media[0]?.imageHash,
+                call_to_action: ctaFor(input.link),
+              },
+            },
+            url_tags: DEFAULT_URL_TAGS,
+            contextual_multi_ads: MULTI_ADVERTISER_OPT_OUT,
+          },
+          creative_asset_groups_spec: flexibleGroups(item, input.link),
+          status,
+        });
+        if (!ad.ok) {
+          skipped.push({ name: label, error: ad.error });
+          continue;
+        }
+        adIds.push(ad.data.id);
+        continue;
+      }
 
       // Post existente: o anúncio usa o post como está (texto, mídia, curtidas e
       // comentários). Facebook = object_story_id; Instagram = mídia do IG + botão.
@@ -884,6 +985,51 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
     // Conjunto que ficou sem nenhum anúncio não fica pendurado na conta.
     if (adIds.length === adsBefore) await graphDelete(adSet.data.id, token);
     else adSetIds.push(adSet.data.id);
+  }
+
+  // Criativo dinâmico: um conjunto por criativo, com is_dynamic_creative.
+  for (const [index, item] of dynamic.entries()) {
+    const label = `Criativo ${numberOf(item)} (${item.adName})`;
+    const notReady = await mediaNotReady(item);
+    if (notReady) {
+      skipped.push({ name: label, error: notReady });
+      continue;
+    }
+    const adSet = await graphPost<{ id: string }>(`${actId}/adsets`, token, {
+      ...adSetBody,
+      name: `${input.campaignName} · Dinâmico${dynamic.length > 1 ? ` ${index + 1}` : ""}`,
+      is_dynamic_creative: true,
+    });
+    if (!adSet.ok) {
+      skipped.push({ name: label, error: `conjunto dinâmico: ${adSet.error}` });
+      continue;
+    }
+    const creative = await graphPost<{ id: string }>(`${actId}/adcreatives`, token, {
+      name: item.adName,
+      object_story_spec: { page_id: input.pageId },
+      asset_feed_spec: dynamicAssetFeed(item, input.link),
+      url_tags: DEFAULT_URL_TAGS,
+      contextual_multi_ads: MULTI_ADVERTISER_OPT_OUT,
+    });
+    if (!creative.ok) {
+      await graphDelete(adSet.data.id, token);
+      skipped.push({ name: label, error: creative.error });
+      continue;
+    }
+    const ad = await graphPost<{ id: string }>(`${actId}/ads`, token, {
+      name: item.adName,
+      adset_id: adSet.data.id,
+      creative: { creative_id: creative.data.id },
+      status,
+    });
+    if (!ad.ok) {
+      await graphDelete(creative.data.id, token);
+      await graphDelete(adSet.data.id, token);
+      skipped.push({ name: label, error: ad.error });
+      continue;
+    }
+    adSetIds.push(adSet.data.id);
+    adIds.push(ad.data.id);
   }
 
   if (adIds.length === 0) {
