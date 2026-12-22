@@ -392,6 +392,16 @@ a da conta PayT.
   e `purchases` aprovadas. Tudo em visitantes únicos; "compraram" = venda aprovada cujo `user_id` é de um visitante
   do período. Dias em UTC, como o resto do painel. Contas puras em `src/lib/visitors/calc.ts`.
 
+## Visão Geral (/visao-geral, acima do Dashboard)
+
+- Faturamento/vendas, investimento (Meta), ROAS e custo por compra do período contra o período anterior de mesma
+  duração; série diária de pelo menos 14 dias terminando no fim do período (abas Vendas/Compras/Gasto/ROAS); vendas por
+  estado; globo de pontos com as vendas no local do comprador. Dias em Brasília (`resolveReportPeriod`). Carga em
+  `src/lib/overview/data.ts` (1 consulta de `purchases` aprovadas + 1 chamada `getAreaInsights` para a janela toda).
+- Globo em canvas sem biblioteca (`visao-geral/globe.tsx`, projeção ortográfica, arrastar gira). Venda no Brasil cai no
+  centro aproximado da UF (sem geocodificar cidade); fora, no centro do país. Pontos de terra e centros de país em
+  `src/lib/overview/globe-data.json`, gerado por `scripts/gen-globe-data.mjs` (bibliotecas instaladas à parte, não são deps).
+
 ## Financeiro › Meus próximos recebimentos
 
 - Agenda de quando o dinheiro de cada venda APROVADA cai na conta, de hoje até o maior prazo (30 dias).

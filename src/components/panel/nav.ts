@@ -4,6 +4,7 @@ import {
   FileSignature,
   Flame,
   Gauge,
+  Globe2,
   Images,
   LayoutDashboard,
   LineChart,
@@ -48,6 +49,7 @@ export const NAV_SECTIONS: { id: NavSection; label: string }[] = [
 
 /** Navegação principal da sidebar. */
 export const NAV_ITEMS: NavItem[] = [
+  { href: "/visao-geral", label: "Visão Geral", icon: Globe2, section: "analise" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, section: "analise" },
   { href: "/relatorios", label: "Relatórios", icon: FileBarChart, section: "analise" },
   { href: "/campanhas", label: "Campanhas", icon: Megaphone, section: "analise" },
