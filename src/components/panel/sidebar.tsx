@@ -13,6 +13,7 @@ import type { Branding } from "@/lib/branding";
 import { cn } from "@/lib/utils";
 
 import { AreaSwitcher } from "./area-switcher";
+import { HideSidebarButton } from "./sidebar-toggle";
 import { NAV_SECTIONS, navItemsFor } from "./nav";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import type { Locale } from "@/lib/i18n/dict";
@@ -167,7 +168,10 @@ function SidebarContent({
 /** Sidebar fixa (desktop). */
 export function Sidebar(props: SidebarProps) {
   return (
-    <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-[hsl(var(--card)/0.5)] backdrop-blur-xl lg:block">
+    <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-[hsl(var(--card)/0.5)] backdrop-blur-xl lg:block lg:group-data-[sidebar=hidden]/panel:hidden">
+      <div className="absolute right-3 top-3 z-10">
+        <HideSidebarButton />
+      </div>
       <SidebarContent {...props} />
     </aside>
   );

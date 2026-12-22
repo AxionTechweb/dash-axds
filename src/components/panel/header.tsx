@@ -10,6 +10,7 @@ import { InstallAppButton } from "./install-app";
 import { NotificationsButton } from "./notifications-button";
 import { PeriodSelector } from "./period-selector";
 import { MobileNav } from "./sidebar";
+import { ShowSidebarButton } from "./sidebar-toggle";
 
 type HeaderProps = {
   userName: string;
@@ -43,6 +44,7 @@ export function Header({
       <div className="flex flex-wrap items-center gap-4 px-4 py-4 lg:px-6">
         {/* No celular a navegação é o dock de baixo (MobileDock); a gaveta só
             fica para trocar de área quando houver mais de uma. */}
+        <ShowSidebarButton />
         {areas.length > 1 ? (
           <MobileNav
             branding={branding}
