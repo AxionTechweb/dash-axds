@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getActiveArea } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
-import { resolvePeriod } from "@/lib/period";
+import { resolvePagePeriod } from "@/lib/dashboard-filters";
 import {
   auditSalesCsv,
   exportLeadsCsv,
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     csv = tab === "leads" ? leadTemplateCsv() : purchaseTemplateCsv();
     filename = `modelo-${tab}.csv`;
   } else {
-    const { from, to } = resolvePeriod(p);
+    const { from, to } = await resolvePagePeriod(area.id, p);
     const out =
       tab === "leads"
         ? await exportLeadsCsv(area.id, {

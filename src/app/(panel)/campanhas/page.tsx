@@ -14,7 +14,8 @@ import {
   type MetaEntity,
   type MetaLevel,
 } from "@/lib/meta/campaigns";
-import { resolvePeriod } from "@/lib/period";
+import { PeriodField } from "@/components/panel/period-field";
+import { resolvePagePeriod } from "@/lib/dashboard-filters";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
@@ -61,13 +62,13 @@ export default async function CampanhasPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
-  const period = resolvePeriod(params);
 
   const level = (LEVELS.find((l) => l.key === params.level)?.key ??
     "campaign") as MetaLevel;
   const attribution = params.attr === "meta" ? "meta" : "lastclick";
 
   const activeArea = await getActiveArea();
+  const period = await resolvePagePeriod(activeArea?.id ?? null, params);
   if (!activeArea) {
     return (
       <Card className="p-6">
@@ -302,6 +303,7 @@ export default async function CampanhasPage({
 
   return (
     <div className="space-y-4">
+      <PeriodField className="max-w-md" />
       {/* Tabs de nível + toggle de atribuição */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {drillDownCampaignId ? (

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { FilterableSale } from "@/lib/dashboard-filters-model";
 import { getProductTierMap, tierOf } from "@/lib/product-tiers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -254,6 +255,7 @@ async function getApprovedSalesWithRecoveryFlag(
   areaId: string,
   from: Date,
   to: Date,
+  matches: ((s: FilterableSale) => boolean) | null = null,
 ): Promise<ApprovedSaleWithRecovery[]> {
   const supabase = await createClient();
 
@@ -267,7 +269,7 @@ async function getApprovedSalesWithRecoveryFlag(
       .limit(20_000),
     supabase
       .from("purchases")
-      .select("email, telefone, ad_id, valor, produto, created_at")
+      .select("email, telefone, ad_id, valor, produto, created_at, status, payment_method, utm_source, utm_campaign, plataforma")
       .eq("area_id", areaId)
       .eq("status", "approved")
       .gte("created_at", from.toISOString())
@@ -293,7 +295,8 @@ async function getApprovedSalesWithRecoveryFlag(
     }
   }
 
-  return (approved.data ?? []).map((row) => {
+  const approvedRows = (approved.data ?? []).filter((row) => !matches || matches(row as FilterableSale));
+  return approvedRows.map((row) => {
     const key = buyerKey(row);
     const abandon = key ? earliestAbandonByBuyer.get(key) : undefined;
     const recovered =
@@ -391,9 +394,11 @@ export async function getRoasSegments(
   areaId: string,
   from: Date,
   to: Date,
+  /** Filtros do Dashboard (null = todas as vendas aprovadas). */
+  matches: ((s: FilterableSale) => boolean) | null = null,
 ): Promise<RoasSegments> {
   try {
-    const sales = await getApprovedSalesWithRecoveryFlag(areaId, from, to);
+    const sales = await getApprovedSalesWithRecoveryFlag(areaId, from, to, matches);
     const segments = { ...EMPTY_ROAS_SEGMENTS };
     for (const sale of sales) accumulateRoasSegment(segments, sale);
     return segments;

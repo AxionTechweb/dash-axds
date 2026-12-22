@@ -39,8 +39,11 @@ import {
   getPurchaseMetrics,
   mergeDailySpend,
 } from "@/lib/metrics";
-import { resolvePeriod } from "@/lib/period";
+import { accountAdIds, getFilterOptions, resolvePagePeriod } from "@/lib/dashboard-filters";
+import { hasSaleOnlyFilter, parseDashFilters, saleMatcher } from "@/lib/dashboard-filters-model";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
+
+import { DashboardFilters } from "./filters";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -48,12 +51,13 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; from?: string; to?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const period = resolvePeriod(params);
+  const filters = parseDashFilters(params);
 
   const activeArea = await getActiveArea();
+  const period = await resolvePagePeriod(activeArea?.id ?? null, params);
   const settings = activeArea ? await getSettings(activeArea.id) : null;
   const currency = settings?.currency ?? DEFAULT_SETTINGS.currency;
   const taxRate = settings?.tax_rate ?? DEFAULT_SETTINGS.tax_rate;
@@ -75,10 +79,16 @@ export default async function DashboardPage({
   // Dados próprios (Last Click) + mídia e funil (pixel) da Meta, em paralelo.
   // weekday/hour (timing de vendas) já vêm de dentro de getPurchaseMetrics —
   // antes era uma segunda query idêntica a essa mesma tabela/período.
+  // Conta de anúncio: gasto só dela e vendas dos anúncios dela.
+  const [accountAds, filterOptions] = await Promise.all([
+    filters.account ? accountAdIds(activeArea.id, filters.account, period.from, period.to) : null,
+    getFilterOptions(activeArea.id),
+  ]);
+  const matches = saleMatcher(filters, accountAds);
   const [metrics, meta, roasSegments] = await Promise.all([
-    getPurchaseMetrics(activeArea.id, period.from, period.to),
-    getAreaInsights(activeArea.id, period.from, period.to),
-    getRoasSegments(activeArea.id, period.from, period.to),
+    getPurchaseMetrics(activeArea.id, period.from, period.to, matches),
+    getAreaInsights(activeArea.id, period.from, period.to, filters.account ?? undefined),
+    getRoasSegments(activeArea.id, period.from, period.to, matches),
   ]);
 
   const cartRecovery = {
@@ -151,6 +161,15 @@ export default async function DashboardPage({
           {period.to.toLocaleDateString("pt-BR")}
         </p>
       </div>
+
+      <DashboardFilters options={filterOptions} renderedAt={new Date().toISOString()} />
+
+      {hasSaleOnlyFilter(filters) ? (
+        <p className="text-xs text-muted-foreground">
+          Fonte, plataforma, produto, campanha, status e método filtram só as vendas. O gasto da Meta continua o da conta
+          inteira, então ROAS e CPA ficam aproximados.
+        </p>
+      ) : null}
 
       {!meta.configured ? (
         <Card className="flex items-start gap-3 p-4">

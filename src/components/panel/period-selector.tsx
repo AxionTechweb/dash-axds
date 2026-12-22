@@ -20,6 +20,9 @@ export function PeriodSelector() {
   const [, startTransition] = useTransition();
   const [customOpen, setCustomOpen] = useState(false);
 
+  // Estas telas têm o próprio seletor de período na página.
+  const ownPeriod = ["/dashboard", "/visao-geral", "/campanhas", "/vendas"].includes(pathname);
+
   // Layouts não recebem searchParams — o próprio componente lê da URL.
   const activeKey = (searchParams.get("period") ?? "7d") as PeriodKey;
 
@@ -43,6 +46,8 @@ export function PeriodSelector() {
     setCustomOpen(false);
     apply({ period: key, from: null, to: null });
   }
+
+  if (ownPeriod) return null;
 
   return (
     <div className="relative">

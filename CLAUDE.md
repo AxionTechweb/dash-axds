@@ -392,6 +392,17 @@ a da conta PayT.
   e `purchases` aprovadas. Tudo em visitantes únicos; "compraram" = venda aprovada cujo `user_id` é de um visitante
   do período. Dias em UTC, como o resto do painel. Contas puras em `src/lib/visitors/calc.ts`.
 
+## Dashboard — filtros do Resumo
+
+- Barra no topo do /dashboard (`dashboard/filters.tsx`): período (Máximo, Hoje, Ontem, 7 dias, Esse mês, Mês passado,
+  Personalizado — `resolveDashboardPeriod`), conta de anúncio, fonte (utm_source), plataforma, produto; "Mais filtros":
+  campanha (utm_campaign), status, método. Tudo na URL (`conta`, `fonte`, `plataforma`, `produto`, `campanha`, `status`,
+  `metodo`), lido por `parseDashFilters` (`src/lib/dashboard-filters-model.ts`, puro).
+- Conta filtra o gasto da Meta e as vendas cujo ad_id é de anúncio dela com entrega no período. Os outros filtros valem
+  só para as vendas; o gasto continua o total (decisão do dono, 22/12/2026) e a tela avisa que ROAS/CPA ficam aproximados.
+- "Período de visualização" (`components/panel/period-field.tsx` + `resolvePagePeriod`) também em /campanhas e /vendas
+  (e na exportação de Vendas). O seletor do header some nessas telas e na /visao-geral, que têm o próprio.
+
 ## Visão Geral (/visao-geral, acima do Dashboard)
 
 - Faturamento/vendas, investimento (Meta), ROAS e custo por compra do período contra o período anterior de mesma

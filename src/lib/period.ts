@@ -165,3 +165,54 @@ export function resolvePeriod(params: {
       };
   }
 }
+
+/** Opções de período do filtro do Dashboard (inclui Máximo e os meses). */
+export const DASHBOARD_PERIOD_OPTIONS: { key: string; label: string }[] = [
+  { key: "max", label: "Máximo" },
+  { key: "today", label: "Hoje" },
+  { key: "yesterday", label: "Ontem" },
+  { key: "7d", label: "Últimos 7 dias" },
+  { key: "month", label: "Esse mês" },
+  { key: "lastmonth", label: "Mês passado" },
+  { key: "custom", label: "Personalizado" },
+];
+
+/** A Meta não devolve insights de mais de 37 meses atrás. */
+const MAX_LOOKBACK_MONTHS = 37;
+
+/**
+ * Período do Dashboard: as opções do seletor do topo + "max" (desde a
+ * primeira venda da área, até 37 meses), "month" e "lastmonth". Mesmo fuso
+ * de `resolvePeriod` (o do servidor).
+ */
+export function resolveDashboardPeriod(
+  params: { period?: string; from?: string; to?: string },
+  firstSaleAt: Date | null,
+): Period & { key: string } {
+  const now = new Date();
+  const label = (k: string) => DASHBOARD_PERIOD_OPTIONS.find((o) => o.key === k)?.label ?? k;
+  if (params.period === "max") {
+    const floor = new Date(now);
+    floor.setMonth(floor.getMonth() - MAX_LOOKBACK_MONTHS);
+    const from = firstSaleAt && firstSaleAt > floor ? firstSaleAt : floor;
+    return { key: "max" as PeriodKey, label: label("max"), from: startOfDay(from), to: endOfDay(now) };
+  }
+  if (params.period === "month") {
+    return {
+      key: "month" as PeriodKey,
+      label: label("month"),
+      from: startOfDay(new Date(now.getFullYear(), now.getMonth(), 1)),
+      to: endOfDay(now),
+    };
+  }
+  if (params.period === "lastmonth") {
+    return {
+      key: "lastmonth" as PeriodKey,
+      label: label("lastmonth"),
+      from: startOfDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      to: endOfDay(new Date(now.getFullYear(), now.getMonth(), 0)),
+    };
+  }
+  const p = resolvePeriod(params);
+  return { ...p, label: p.key === "7d" ? label("7d") : p.label };
+}

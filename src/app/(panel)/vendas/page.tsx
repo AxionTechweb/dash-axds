@@ -6,7 +6,8 @@ import { getActiveArea } from "@/lib/areas";
 import { getPlatform } from "@/lib/checkout/platforms";
 import { getJourneysByUserIds, getVisitorJourneys, isIndecisive } from "@/lib/events";
 import { getLeadSyncStatus, getMetaLeads } from "@/lib/meta/leads";
-import { resolvePeriod } from "@/lib/period";
+import { PeriodField } from "@/components/panel/period-field";
+import { resolvePagePeriod } from "@/lib/dashboard-filters";
 import { getProductTierMap, tierOf } from "@/lib/product-tiers";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -60,11 +61,11 @@ export default async function VendasPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
-  const period = resolvePeriod(params);
   const tab =
     params.tab === "eventos" ? "eventos" : params.tab === "leads" ? "leads" : "compras";
 
   const activeArea = await getActiveArea();
+  const period = await resolvePagePeriod(activeArea?.id ?? null, params);
   if (!activeArea) {
     return (
       <Card className="p-6">
@@ -79,6 +80,7 @@ export default async function VendasPage({
 
   return (
     <div className="space-y-4">
+      <PeriodField className="max-w-md" />
       <nav className="flex gap-1 rounded-lg border border-border bg-[hsl(var(--muted)/0.4)] p-1 w-fit">
         {[
           { key: "compras", label: "Compras" },

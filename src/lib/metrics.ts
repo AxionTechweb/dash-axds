@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { FilterableSale } from "@/lib/dashboard-filters-model";
 import { getProductTierMap, tierOf } from "@/lib/product-tiers";
 import { createClient } from "@/lib/supabase/server";
 
@@ -141,12 +142,17 @@ type PurchaseRow = {
   geo_country: string | null;
   geo_region: string | null;
   taxa_plataforma: number | null;
+  utm_source?: string | null;
+  utm_campaign?: string | null;
+  plataforma?: string | null;
 };
 
 export async function getPurchaseMetrics(
   areaId: string,
   from: Date,
   to: Date,
+  /** Filtros do Dashboard (null = todas as vendas). */
+  matches: ((s: FilterableSale) => boolean) | null = null,
 ): Promise<PurchaseMetrics> {
   let rows: PurchaseRow[] = [];
   const tiersPromise = getProductTierMap(areaId);
@@ -156,7 +162,7 @@ export async function getPurchaseMetrics(
     const { data, error } = await supabase
       .from("purchases")
       .select(
-        "id, created_at, valor, status, produto, email, ad_id, payment_method, geo_country, geo_region, taxa_plataforma",
+        "id, created_at, valor, status, produto, email, ad_id, payment_method, geo_country, geo_region, taxa_plataforma, utm_source, utm_campaign, plataforma",
       )
       .eq("area_id", areaId)
       .gte("created_at", from.toISOString())
@@ -166,6 +172,7 @@ export async function getPurchaseMetrics(
 
     if (error || !data) return EMPTY_METRICS;
     rows = data as PurchaseRow[];
+    if (matches) rows = rows.filter(matches);
   } catch {
     return EMPTY_METRICS;
   }
