@@ -251,7 +251,13 @@ export default async function DashboardPage({
           clicks={clicks}
           views={meta.insights.landingPageView}
           checkouts={meta.insights.initiateCheckout}
-          purchases={sales}
+          // Upsell e downsell são comprados depois do checkout principal (sem
+          // passar pelo "Checkout Iniciado"): fora daqui, a etapa Compra ficava
+          // maior que a anterior.
+          purchases={Math.max(0, sales - safeMetrics.upsellCount - safeMetrics.downsellCount)}
+          purchasesNote={
+            safeMetrics.upsellCount + safeMetrics.downsellCount > 0 ? "Sem upsell e downsell" : undefined
+          }
         />
       </Card>
 
@@ -310,14 +316,14 @@ export default async function DashboardPage({
             value={formatCurrency(safeMetrics.upsellRevenue, currency)}
             accent="emerald"
             sensitive={false}
-            sub={`${formatNumber(safeMetrics.upsellCount)} venda${safeMetrics.upsellCount === 1 ? "" : "s"} (R$297)`}
+            sub={`${formatNumber(safeMetrics.upsellCount)} venda${safeMetrics.upsellCount === 1 ? "" : "s"}`}
           />
           <KpiCard
             label="Vendas Downsell"
             value={formatCurrency(safeMetrics.downsellRevenue, currency)}
             accent="purple"
             sensitive={false}
-            sub={`${formatNumber(safeMetrics.downsellCount)} venda${safeMetrics.downsellCount === 1 ? "" : "s"} (R$97)`}
+            sub={`${formatNumber(safeMetrics.downsellCount)} venda${safeMetrics.downsellCount === 1 ? "" : "s"}`}
           />
           <KpiCard
             label="Aguardando Pagamento"

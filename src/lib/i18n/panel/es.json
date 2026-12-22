@@ -2295,8 +2295,6 @@
   "{0} venda(s) pela taxa de gateway configurada": "{0} venta(s) con la comisión de gateway configurada",
   "{0} venda(s) recente(s) com método sem prazo cadastrado não entram.": "{0} venta(s) reciente(s) con método sin plazo registrado no se incluyen.",
   "{0} venda{1}": "{0} venta{1}",
-  "{0} venda{1} (R$297)": "{0} venta{1} (R$297)",
-  "{0} venda{1} (R$97)": "{0} venta{1} (R$97)",
   "{0} venda{1} recuperada{2}": "{0} venta{1} recuperada{2}",
   "{0} visitantes compraram": "{0} visitantes compraron",
   "{0} vídeo(s) encontrado(s).": "{0} video(s) encontrado(s).",
@@ -2408,5 +2406,6 @@
   "🚫 Conta de anúncio \"{0}\" foi desativada na Meta ({1}). As campanhas dessa conta pararam de rodar.": "🚫 La cuenta de anuncios \"{0}\" fue desactivada en Meta ({1}). Las campañas de esta cuenta dejaron de ejecutarse.",
   "🚫 Conta de anúncio bloqueada": "🚫 Cuenta de anuncios bloqueada",
   "🚫 Criativo reprovado": "🚫 Creativo rechazado",
-  "🚫 Criativo reprovado na Meta — \"{0}\" ({1}). Motivo: {2}": "🚫 Creativo rechazado en Meta — \"{0}\" ({1}). Motivo: {2}"
+  "🚫 Criativo reprovado na Meta — \"{0}\" ({1}). Motivo: {2}": "🚫 Creativo rechazado en Meta — \"{0}\" ({1}). Motivo: {2}",
+  "Sem upsell e downsell": "Sin upsell ni downsell"
 }

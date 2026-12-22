@@ -10,17 +10,20 @@ export function FunnelFlow({
   views,
   checkouts,
   purchases,
+  purchasesNote,
 }: {
   clicks: number;
   views: number;
   checkouts: number;
   purchases: number;
+  /** Linha pequena sob "Compra" (ex.: o que ficou de fora da contagem). */
+  purchasesNote?: string;
 }) {
-  const stages = [
+  const stages: { label: string; value: number; note?: string }[] = [
     { label: "Cliques no Link", value: clicks },
     { label: "Page View", value: views },
     { label: "Checkout Iniciado", value: checkouts },
-    { label: "Compra", value: purchases },
+    { label: "Compra", value: purchases, note: purchasesNote },
   ];
 
   return (
@@ -34,6 +37,7 @@ export function FunnelFlow({
           <span className="micro-label mt-1 block text-muted-foreground">
             {stage.label}
           </span>
+          {stage.note ? <span className="mt-1 block text-[11px] text-muted-foreground">{stage.note}</span> : null}
         </div>
       ))}
     </div>

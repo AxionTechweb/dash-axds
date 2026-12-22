@@ -2453,8 +2453,6 @@
   "{0} venda(s) pela taxa de gateway configurada": "{0} sale(s) using the configured gateway fee",
   "{0} venda(s) recente(s) com método sem prazo cadastrado não entram.": "{0} recent sale(s) with a payment method that has no registered term are not included.",
   "{0} venda{1}": "{0} sale{1}",
-  "{0} venda{1} (R$297)": "{0} sale{1} (R$297)",
-  "{0} venda{1} (R$97)": "{0} sale{1} (R$97)",
   "{0} venda{1} recuperada{2}": "{0} recovered sale{1}{2}",
   "{0} visitantes compraram": "{0} visitors purchased",
   "{0} vídeo(s) encontrado(s).": "{0} video(s) found.",
@@ -2578,5 +2576,6 @@
   "🚫 Conta de anúncio \"{0}\" foi desativada na Meta ({1}). As campanhas dessa conta pararam de rodar.": "🚫 Ad account \"{0}\" was disabled on Meta ({1}). Campaigns on this account stopped running.",
   "🚫 Conta de anúncio bloqueada": "🚫 Ad account blocked",
   "🚫 Criativo reprovado": "🚫 Creative rejected",
-  "🚫 Criativo reprovado na Meta — \"{0}\" ({1}). Motivo: {2}": "🚫 Creative rejected on Meta — \"{0}\" ({1}). Reason: {2}"
+  "🚫 Criativo reprovado na Meta — \"{0}\" ({1}). Motivo: {2}": "🚫 Creative rejected on Meta — \"{0}\" ({1}). Reason: {2}",
+  "Sem upsell e downsell": "Excluding upsell and downsell"
 }
