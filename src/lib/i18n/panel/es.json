@@ -370,7 +370,6 @@
   "Cliques no link": "Clics en el enlace",
   "Cliques no link (inline_link_clicks) — não inclui cliques em curtir, perfil etc. Fonte: Meta Ads.": "Clics en el enlace (inline_link_clicks) — no incluye clics en me gusta, perfil, etc. Fuente: Meta Ads.",
   "Cliques no link dos anúncios": "Clics en el enlace de los anuncios",
-  "Cliques nos botões de checkout": "Clics en los botones de checkout",
   "Cliques por Checkout": "Clics por checkout",
   "Cliques por Conversão": "Clics por conversión",
   "Cloud API · templates · disparos automáticos": "Cloud API · plantillas · envíos automáticos",
@@ -1157,7 +1156,6 @@
   "Nenhum aviso ainda.": "Aún no hay avisos.",
   "Nenhum aviso da Meta recebido ainda.": "Aún no se ha recibido ningún aviso de Meta.",
   "Nenhum caso verificável no período.": "Ningún caso verificable en el período.",
-  "Nenhum clique em botão de checkout no período (contado a partir de 19/12/2026).": "Ningún clic en botón de checkout en el período (contado a partir del 19/12/2026).",
   "Nenhum comprador do período chegou por um criativo identificado (ad_id ou utm_content na URL).": "Ningún comprador del período llegó por un creativo identificado (ad_id o utm_content en la URL).",
   "Nenhum contato válido na lista.": "Ningún contacto válido en la lista.",
   "Nenhum contato válido nesse público.": "Ningún contacto válido en este público.",
@@ -2407,5 +2405,8 @@
   "🚫 Conta de anúncio bloqueada": "🚫 Cuenta de anuncios bloqueada",
   "🚫 Criativo reprovado": "🚫 Creativo rechazado",
   "🚫 Criativo reprovado na Meta — \"{0}\" ({1}). Motivo: {2}": "🚫 Creativo rechazado en Meta — \"{0}\" ({1}). Motivo: {2}",
-  "Sem upsell e downsell": "Sin upsell ni downsell"
+  "Sem upsell e downsell": "Sin upsell ni downsell",
+  "Cliques nos botões de checkout e WhatsApp": "Clics en los botones de checkout y WhatsApp",
+  "Nenhum clique em botão de checkout ou WhatsApp no período.": "Ningún clic en botones de checkout o WhatsApp en el período.",
+  "WhatsApp {0}": "WhatsApp {0}"
 }

@@ -670,6 +670,7 @@
     var start = Date.now();
     var clicks = [];
     var checkoutClicks = []; // [nº do botão na página, texto do botão, destino, % da página onde ele está]
+    var checkoutClicked = false; // algum desses cliques foi em checkout (os de WhatsApp não marcam a visita)
     var bands = [];
     for (var i = 0; i < 20; i++) bands.push(0);
     var depth = 0;
@@ -715,7 +716,7 @@
         c: clicks.slice(0, 30),
         b: a,
         ad: AD_ID,
-        k: checkoutSent || checkoutClicks.length ? 1 : 0,
+        k: checkoutSent || checkoutClicked ? 1 : 0,
         ck: checkoutClicks.slice(0, 10),
       });
       var url = ENDPOINT + "/api/heat?a=" + encodeURIComponent(AREA);
@@ -772,9 +773,18 @@
           ]);
         }
         var anchor = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-        if (anchor && isCheckoutLink(anchor) && !isSupportLink(anchor) && checkoutClicks.length < 10) {
-          checkoutClicks.push(checkoutButton(anchor));
-          // A página vai sair para o checkout: manda o resumo já.
+        // Botões de checkout e de WhatsApp (sites que vendem pela conversa), numerados à parte.
+        var kind = !anchor
+          ? ""
+          : isCheckoutLink(anchor) && !isSupportLink(anchor)
+            ? "checkout"
+            : isWhatsAppLink(anchor)
+              ? "whatsapp"
+              : "";
+        if (kind && checkoutClicks.length < 10) {
+          checkoutClicks.push(checkoutButton(anchor, kind));
+          if (kind === "checkout") checkoutClicked = true;
+          // A página vai sair para o checkout/WhatsApp: manda o resumo já.
           send();
         }
       },
@@ -782,12 +792,16 @@
     );
   }
 
-  /** Identifica um botão de checkout: ordem entre os botões da página, texto e destino. */
-  function checkoutButton(anchor) {
+  /** Identifica um botão de checkout ou WhatsApp: ordem entre os do mesmo tipo na página, texto e destino. */
+  function checkoutButton(anchor, kind) {
     var all = document.querySelectorAll("a[href]");
     var index = 0;
     for (var i = 0, n = 0; i < all.length; i++) {
-      if (!isCheckoutLink(all[i]) || isSupportLink(all[i])) continue;
+      var same =
+        kind === "whatsapp"
+          ? isWhatsAppLink(all[i]) && !(isCheckoutLink(all[i]) && !isSupportLink(all[i]))
+          : isCheckoutLink(all[i]) && !isSupportLink(all[i]);
+      if (!same) continue;
       n++;
       if (all[i] === anchor) {
         index = n;

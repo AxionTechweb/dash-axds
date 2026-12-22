@@ -256,17 +256,19 @@ export default async function MapaDeCalorPage({ searchParams }: { searchParams: 
                 hint="até 30 por visita"
               />
               <div>
-                <p className="micro-label">Cliques nos botões de checkout</p>
+                <p className="micro-label">Cliques nos botões de checkout e WhatsApp</p>
                 {data.checkoutButtons.length === 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground/70">
-                    Nenhum clique em botão de checkout no período (contado a partir de 19/12/2026).
+                    Nenhum clique em botão de checkout ou WhatsApp no período.
                   </p>
                 ) : (
                   <ul className="mt-2 space-y-3">
                     {data.checkoutButtons.map((b) => (
                       <li key={`${b.index}|${b.target}`}>
                         <p className="text-sm text-foreground">
-                          {b.index ? `Botão ${b.index}` : "Botão"}
+                          {/^(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)/.test(b.target)
+                            ? b.index ? `WhatsApp ${b.index}` : "WhatsApp"
+                            : b.index ? `Botão ${b.index}` : "Botão"}
                           {b.label ? <span className="text-muted-foreground"> · {b.label}</span> : null}
                         </p>
                         <p className="stat-value text-xl text-foreground">
