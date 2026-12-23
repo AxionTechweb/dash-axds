@@ -1347,7 +1347,8 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
         "data.commissions[source=MARKETPLACE].value",
       ],
       currency: ["data.purchase.price.currency_value"],
-      email: ["data.buyer.email"],
+      // data.subscriber.email: evento de cancelamento de assinatura (formato Hotmart).
+      email: ["data.buyer.email", "data.subscriber.email"],
       phone: ["data.buyer.checkout_phone", "data.buyer.phone"],
       product: ["data.product.name"],
       paymentMethod: ["data.purchase.payment.type"],

@@ -7,14 +7,16 @@ import { getAccess } from "@/lib/access";
 import { getAreas } from "@/lib/areas";
 import { getCurrentUser } from "@/lib/auth";
 import { checkoutUrl } from "@/lib/billing/checkout-host";
-import { getBillingConfig, listPlans, listSubscriptions } from "@/lib/billing/service";
+import { listAccessRules } from "@/lib/billing/product-access";
+import { getBillingConfig, listPlans, listSubscriptions, OVERDUE_GRACE_DAYS } from "@/lib/billing/service";
+import { CHECKOUT_PLATFORMS } from "@/lib/checkout/platforms";
 import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { InviteForm, RemoveUserButton } from "./admin-forms";
-import { togglePlan } from "./billing-actions";
-import { AsaasKeyForm, PlanForm } from "./billing-forms";
+import { toggleAccessRule, togglePlan } from "./billing-actions";
+import { AccessRuleForm, AsaasKeyForm, PlanForm } from "./billing-forms";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -64,14 +66,19 @@ async function listPanelUsers(): Promise<PanelUser[]> {
 export default async function AdminPage() {
   if (!(await getAccess())?.isAdmin) redirect("/dashboard");
 
-  const [currentUser, users, areas, billing, plans, subscriptions] = await Promise.all([
+  const [currentUser, users, areas, billing, plans, subscriptions, accessRules] = await Promise.all([
     getCurrentUser(),
     listPanelUsers(),
     getAreas(),
     getBillingConfig(),
     listPlans(),
     listSubscriptions(),
+    listAccessRules(),
   ]);
+  const platformOptions = CHECKOUT_PLATFORMS.map((p) => ({ id: p.id, label: p.label }));
+  const areaOptions = areas.map((a) => ({ id: a.id, nome: a.nome }));
+  const areaName = new Map(areas.map((a) => [a.id, a.nome]));
+  const platformName = new Map(platformOptions.map((p) => [p.id, p.label]));
 
   const supabase = await createClient();
   const { data: auditLog } = await supabase
@@ -177,6 +184,33 @@ export default async function AdminPage() {
             </p>
           </div>
 
+          <div className="space-y-3">
+            <span className="micro-label">Acesso por venda de checkout</span>
+            {accessRules.map((rule) => (
+              <div key={rule.id} className="space-y-2 rounded-xl border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-muted-foreground">
+                    {`${platformName.get(rule.plataforma) ?? rule.plataforma} · área ${areaName.get(rule.area_id) ?? "?"} · produto contém "${rule.produto}"`}
+                  </span>
+                  <form action={toggleAccessRule}>
+                    <input type="hidden" name="id" value={rule.id} />
+                    <input type="hidden" name="ativo" value={rule.ativo ? "0" : "1"} />
+                    <button type="submit" className="text-muted-foreground hover:text-foreground">
+                      {rule.ativo ? "ativa · desativar" : "desativada · ativar"}
+                    </button>
+                  </form>
+                </div>
+                <AccessRuleForm rule={rule} areas={areaOptions} platforms={platformOptions} />
+              </div>
+            ))}
+            <div className="rounded-xl border border-dashed border-border p-3">
+              <AccessRuleForm areas={areaOptions} platforms={platformOptions} />
+            </div>
+            <p className="text-[0.7rem] text-muted-foreground">
+              {`Venda aprovada do produto no webhook da área escolhida (Integrações › Checkout) cria uma área nova para o comprador, um login de cliente que só vê essa área e manda o convite para o e-mail da compra. Renovação aprovada mantém o acesso; atraso de mais de ${OVERDUE_GRACE_DAYS} dias, reembolso, chargeback ou cancelamento da assinatura esconde a área até pagar de novo.`}
+            </p>
+          </div>
+
           <div className="space-y-2">
             <span className="micro-label">Assinaturas</span>
             {subscriptions.length === 0 ? (
@@ -190,7 +224,7 @@ export default async function AdminPage() {
                         {s.empresa || s.nome} <span className="text-muted-foreground">· {s.email}</span>
                       </p>
                       <p className="font-mono text-[0.68rem] text-muted-foreground">
-                        {s.plano_nome} · R$ {s.valor.toFixed(2).replace(".", ",")} · {s.forma === "cartao" ? "cartão" : "pix/boleto"}
+                        {s.plano_nome} · R$ {s.valor.toFixed(2).replace(".", ",")} · {s.origem && s.origem !== "asaas" ? `${platformName.get(s.origem) ?? s.origem} · ` : ""}{s.forma === "cartao" ? "cartão" : "pix/boleto"}
                         {s.ambiente === "sandbox" ? " · SANDBOX" : ""} ·{" "}
                         {new Date(s.created_at).toLocaleDateString("pt-BR")}
                       </p>

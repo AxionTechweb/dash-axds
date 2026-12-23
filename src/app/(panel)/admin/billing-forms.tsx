@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
-import { removeAsaasKey, saveAsaasKey, savePlan, type BillingState } from "./billing-actions";
+import { removeAsaasKey, saveAccessRule, saveAsaasKey, savePlan, type BillingState } from "./billing-actions";
 
 function Msg({ state }: { state: BillingState }) {
   if (state.error) return <p className="text-xs text-destructive">{state.error}</p>;
@@ -80,6 +80,64 @@ export function PlanForm({
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" variant={plan ? "secondary" : "primary"} disabled={pending}>
           {pending ? "Salvando..." : plan ? "Salvar" : "Criar produto"}
+        </Button>
+        <Msg state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function AccessRuleForm({
+  rule,
+  areas,
+  platforms,
+}: {
+  rule?: { id: string; area_id: string; plataforma: string; produto: string; boas_vindas: string | null };
+  areas: { id: string; nome: string }[];
+  platforms: { id: string; label: string }[];
+}) {
+  const [state, action, pending] = useActionState<BillingState, FormData>(saveAccessRule, {});
+  const select = "h-9 w-full rounded-xl border border-border bg-background px-3 text-sm";
+  return (
+    <form action={action} className="space-y-3">
+      {rule ? <input type="hidden" name="id" value={rule.id} /> : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <Label>Área que recebe o webhook</Label>
+          <select name="area_id" defaultValue={rule?.area_id ?? ""} required className={select}>
+            <option value="" disabled>Escolha…</option>
+            {areas.map((a) => (
+              <option key={a.id} value={a.id}>{a.nome}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <Label>Plataforma</Label>
+          <select name="plataforma" defaultValue={rule?.plataforma ?? "pagtrust"} required className={select}>
+            {platforms.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <Label>Produto (nome ou trecho)</Label>
+          <Input name="produto" defaultValue={rule?.produto} required placeholder="Plano Mensal" />
+        </div>
+      </div>
+      <div>
+        <Label>E-mail de boas-vindas (opcional, vai junto do convite)</Label>
+        <textarea
+          name="boas_vindas"
+          defaultValue={rule?.boas_vindas ?? ""}
+          rows={3}
+          maxLength={2000}
+          placeholder="Bem-vindo! Seu painel já está liberado. Conecte sua conta de anúncios e seu checkout em Integrações. Se preferir que a gente configure para você, responda este e-mail (serviço com taxa à parte)."
+          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+        />
+      </div>
+      <div className="flex items-center gap-3">
+        <Button type="submit" size="sm" variant={rule ? "secondary" : "primary"} disabled={pending}>
+          {pending ? "Salvando..." : rule ? "Salvar" : "Criar regra"}
         </Button>
         <Msg state={state} />
       </div>

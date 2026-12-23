@@ -88,6 +88,14 @@ Um **painel de LEITURA e análise** de tracking e atribuição de anúncios. O s
   sozinho ao colar a chave no Admin). 1º pagamento → cria área + usuário `cliente` + convite.
   Atraso > 5 dias (`OVERDUE_GRACE_DAYS`) ou cancelamento esconde a área do cliente; pagou, volta.
 - Lógica em `src/lib/billing/{asaas,service}.ts`; Admin › Cobrança (chave, planos, assinaturas).
+- **Acesso por venda de checkout** (migration 0022, 23/12/2026, PagTrust "Plano Free Hands" na área DEV): regra em
+  Admin › Cobrança = área que recebe o webhook + plataforma + trecho do nome do produto (+ e-mail de boas-vindas opcional,
+  texto do painel). O webhook genérico de compra chama `applySaleAccess` (`src/lib/billing/product-access.ts`, sinal puro em
+  `product-access-model.ts`) depois de gravar a venda: aprovada → mesma `activate` do Asaas (área + cliente + convite);
+  reembolso/chargeback/`SUBSCRIPTION_CANCELLATION` → `canceled`; `DELAYED`/`OVERDUE` → `overdue` (tolerância de
+  `OVERDUE_GRACE_DAYS`); pendente/recusada não mexe. Reaproveita `billing_subscriptions` (`origem` = plataforma,
+  `asaas_subscription_id` = `<plataforma>:<regra>:<e-mail>`, cpf/customer vazios). Payload da PagTrust ainda não conferido
+  com venda real (formato Hotmart).
 
 ### Segredos e criptografia
 - Em **env**, só infra: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,

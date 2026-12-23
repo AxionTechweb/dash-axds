@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { getAccess } from "@/lib/access";
 import { connectAsaas, disconnectAsaas } from "@/lib/billing/service";
+import { PLATFORM_IDS } from "@/lib/checkout/platforms";
 import { getDb } from "@/lib/db/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -106,5 +107,63 @@ export async function togglePlan(formData: FormData): Promise<void> {
   const db = await getDb();
   await db.prepare("UPDATE billing_plans SET ativo = ? WHERE id = ?").bind(ativo, id).run();
   await audit(access.email, "billing.plan_toggle", { id, ativo });
+  revalidatePath("/admin");
+}
+
+/* ---------------------------------------- acesso por venda de checkout */
+
+const AccessRuleSchema = z.object({
+  id: z.string().max(64).optional(),
+  area_id: z.string().min(1, "Escolha a área que recebe o webhook.").max(64),
+  plataforma: z.string().refine((v) => PLATFORM_IDS.includes(v), "Plataforma inválida."),
+  produto: z.string().trim().min(2, "Nome (ou trecho do nome) do produto.").max(120),
+  boas_vindas: z.string().trim().max(2000).optional(),
+});
+
+export async function saveAccessRule(_prev: BillingState, formData: FormData): Promise<BillingState> {
+  const access = await requireAdmin();
+  if (!access) return { error: "Só admin." };
+  const parsed = AccessRuleSchema.safeParse({
+    id: String(formData.get("id") ?? "") || undefined,
+    area_id: String(formData.get("area_id") ?? ""),
+    plataforma: String(formData.get("plataforma") ?? ""),
+    produto: formData.get("produto"),
+    boas_vindas: String(formData.get("boas_vindas") ?? "") || undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const r = parsed.data;
+  const db = await getDb();
+  const area = await db.prepare("SELECT id FROM areas WHERE id = ?").bind(r.area_id).first();
+  if (!area) return { error: "Área não encontrada." };
+  if (r.id) {
+    await db
+      .prepare(
+        "UPDATE billing_access_rules SET area_id = ?, plataforma = ?, produto = ?, boas_vindas = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+      )
+      .bind(r.area_id, r.plataforma, r.produto, r.boas_vindas ?? null, r.id)
+      .run();
+  } else {
+    await db
+      .prepare("INSERT INTO billing_access_rules (area_id, plataforma, produto, boas_vindas) VALUES (?, ?, ?, ?)")
+      .bind(r.area_id, r.plataforma, r.produto, r.boas_vindas ?? null)
+      .run();
+  }
+  await audit(access.email, r.id ? "billing.access_rule_update" : "billing.access_rule_create", {
+    area_id: r.area_id,
+    plataforma: r.plataforma,
+    produto: r.produto,
+  });
+  revalidatePath("/admin");
+  return { ok: "Regra salva." };
+}
+
+export async function toggleAccessRule(formData: FormData): Promise<void> {
+  const access = await requireAdmin();
+  if (!access) return;
+  const id = String(formData.get("id") ?? "");
+  const ativo = formData.get("ativo") === "1" ? 1 : 0;
+  const db = await getDb();
+  await db.prepare("UPDATE billing_access_rules SET ativo = ? WHERE id = ?").bind(ativo, id).run();
+  await audit(access.email, "billing.access_rule_toggle", { id, ativo });
   revalidatePath("/admin");
 }

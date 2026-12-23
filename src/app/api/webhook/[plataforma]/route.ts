@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { after } from "next/server";
 
 import { json } from "@/lib/capture";
+import { applySaleAccess } from "@/lib/billing/product-access";
 import {
   getPlatform,
   mapStatus,
@@ -463,18 +464,30 @@ export async function POST(
     return json({ ok: true, ignored: "event_not_tracked" }, 200);
   }
 
+  const rawStatus = firstString(source, paths.status);
+  const rawEvent = firstString(source, paths.event ?? []);
+
   const transactionId = firstString(source, paths.transaction);
   if (!transactionId) {
+    // Cancelamento de assinatura não tem transação, mas corta o acesso ao painel
+    // de quem comprou pelo checkout (Admin › Cobrança › Acesso por venda).
+    if (/SUBSCRIPTION_CANCEL/i.test(`${rawStatus ?? ""} ${rawEvent ?? ""}`)) {
+      const email = pick(paths.email);
+      const produto = pick(paths.product);
+      after(() =>
+        applySaleAccess({
+          areaId: area.areaId, plataforma: platform.id, status: "canceled", rawStatus, rawEvent,
+          produto, email, nome: null, telefone: null, valor: null, metodo: null, transactionId: null,
+        }),
+      );
+      return json({ ok: true, handled: "subscription_cancel" }, 200);
+    }
     // Sem chave de idempotência não dá para gravar; 200 evita reenvio infinito.
     console.warn(`[webhook/${platform.id}] payload sem transaction id`);
     return json({ ok: true, ignored: "missing_transaction" }, 200);
   }
 
-  const status = mapStatus(
-    platform,
-    firstString(source, paths.status),
-    firstString(source, paths.event ?? []),
-  );
+  const status = mapStatus(platform, rawStatus, rawEvent);
 
   const rawUserId = pick(paths.userId);
   const piped = unpackPiped(platform, rawUserId);
@@ -607,6 +620,15 @@ export async function POST(
   if (status === "approved" && previousStatus !== "approved" && !platform.skipConversionsApi) {
     after(() => sendPurchase(area.areaId, transactionId, buyerName));
   }
+
+  // Acesso ao painel por venda (regras em Admin › Cobrança; sem regra = nada).
+  const paymentLabel = pick(paths.paymentMethod) ?? platform.fixedPaymentMethod ?? null;
+  after(() =>
+    applySaleAccess({
+      areaId: area.areaId, plataforma: platform.id, status, rawStatus, rawEvent, produto, email,
+      nome: buyerName, telefone, valor, metodo: paymentLabel, transactionId,
+    }),
+  );
 
   // Push no celular: venda aprovada, reembolso, chargeback (+ meta do mês).
   after(() =>

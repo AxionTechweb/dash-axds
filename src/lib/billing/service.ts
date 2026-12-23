@@ -316,7 +316,7 @@ export async function startPayment(
 
 /* --------------------------------------------------------- webhook */
 
-type SubRow = {
+export type SubRow = {
   id: string;
   nome: string;
   empresa: string | null;
@@ -418,7 +418,7 @@ async function applyEvent(event: string, subscriptionId: string, body: any): Pro
  * convite por e-mail. Idempotente: se outra chamada já criou a área, desfaz a
  * duplicada; se a área já existe mas o usuário não, continua dali.
  */
-async function activate(sub: SubRow): Promise<void> {
+export async function activate(sub: SubRow): Promise<void> {
   const db = await getDb();
   const admin = createAdminClient();
 
@@ -514,6 +514,7 @@ export type SubscriptionListItem = {
   overdue_since: string | null;
   last_payment_at: string | null;
   area_id: string | null;
+  origem: string | null;
   created_at: string;
 };
 
@@ -522,7 +523,7 @@ export async function listSubscriptions(): Promise<SubscriptionListItem[]> {
   const r = await db
     .prepare(
       `SELECT id, plano_nome, valor, ambiente, nome, empresa, email, forma, status, overdue_since,
-              last_payment_at, area_id, created_at
+              last_payment_at, area_id, origem, created_at
          FROM billing_subscriptions ORDER BY created_at DESC LIMIT 200`,
     )
     .all();
