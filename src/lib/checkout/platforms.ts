@@ -146,6 +146,26 @@ export type CheckoutPlatform = {
    * payload como `_customer`.
    */
   enrichCustomer?: "asaas";
+  /**
+   * Só grava quando o payload casa com ALGUM dos grupos (dentro do grupo,
+   * todos os caminhos precisam ter um dos valores, sem diferenciar
+   * maiúsculas). O resto responde 200 "ignored" — ex.: o BTG manda débito e
+   * saldo no mesmo webhook do crédito.
+   */
+  acceptOnly?: Record<string, string[]>[];
+  /**
+   * Com `amountInCents: true`, o valor é tratado como REAIS quando o texto
+   * neste caminho casa com o padrão (ex.: o BTG manda centavos na agência 50
+   * e reais com casas decimais na agência 1).
+   */
+  centsUnless?: { path: string; pattern: string };
+  /** Método de pagamento quando o payload não traz um (ex.: Pix cobrança). */
+  fixedPaymentMethod?: string;
+  /**
+   * Não manda Purchase para a API de Conversões (ex.: o BTG avisa qualquer Pix
+   * recebido, sem dado do comprador para casar com a Meta).
+   */
+  skipConversionsApi?: boolean;
   /** Campo extra de chave de API na tela de Integrações (opcional). */
   apiKey?: { label: string; hint: string };
   /** Passo a passo de conexão, mostrado quando a plataforma é selecionada. */
@@ -1621,6 +1641,61 @@ export const CHECKOUT_PLATFORMS: CheckoutPlatform[] = [
       CHARGEBACK_REQUESTED: "chargeback",
       CHARGEBACK_DISPUTE: "chargeback",
       AWAITING_CHARGEBACK_REVERSAL: "chargeback",
+    },
+  },
+  /* --------------------------------------------------------------- BTG */
+  {
+    id: "btg",
+    label: "BTG Pactual Empresas",
+    confirmed: false,
+    // Doc oficial (Ficha técnica de Saldo e Extrato): agência 50 em centavos
+    // ("amount": 30900), agência 1 em reais ("amount": 768.84). Pix cobrança:
+    // inteiro, tratado como centavos — conferir na primeira venda real.
+    amountInCents: true,
+    centsUnless: { path: "data.accountId", pattern: "^\\d+-\\d+-1-" },
+    trackingParam: "—",
+    // Doc oficial: "Authorization: Bearer <webhook secret>".
+    auth: { mode: "header-token", headers: ["authorization"] },
+    secretLabel: "Secret do webhook",
+    secretHint: "O webhook secret que o BTG mostra no aplicativo, aba Webhooks (não é o Client Secret)",
+    acceptOnly: [
+      { event: ["transactions.credit"], "data.type": ["Pix"] },
+      { event: ["instant-collection.paid"] },
+    ],
+    fixedPaymentMethod: "PIX",
+    skipConversionsApi: true,
+    steps: [
+      "No portal de desenvolvedores do BTG Empresas, abra o seu aplicativo e vá na aba Webhooks → criar webhook.",
+      "Cole a URL mostrada acima (https, sem porta).",
+      "Marque o evento transactions.credit (crédito em conta, escopo accounts.readonly) — é ele que avisa qualquer Pix recebido, inclusive por chave. Se você gera QR Code de cobrança pela API, marque também instant-collection.paid (escopo pix-cash-in).",
+      "Copie o webhook secret que o BTG mostrar e cole no campo abaixo. Ele chega no header Authorization: Bearer <secret>.",
+      "O aplicativo precisa ter feito pelo menos uma vez o login (geração de token) com o escopo do evento; sem isso o BTG não envia nada.",
+    ],
+    caveats: [
+      "Montado pela documentação oficial do BTG; ainda não houve um webhook real nesta instalação.",
+      "Só entra Pix recebido (crédito do tipo Pix e cobrança Pix paga). Débitos, boletos e saldo chegam no mesmo webhook e são ignorados.",
+      "O BTG não manda e-mail nem telefone do pagador, só nome e CPF/CNPJ: a venda entra sem casar com visitante e sem anúncio.",
+      "Pix cobrança paga também gera um crédito em conta: os dois usam o mesmo txId, então a venda não duplica.",
+      "Pix recebido do BTG não vai para a API de Conversões da Meta (não há e-mail, telefone nem anúncio para casar).",
+      "Unidade do valor: agência 50 em centavos, agência 1 em reais (pela doc). Confira o primeiro Pix recebido.",
+      "O BTG espera resposta em até 10 s e reenvia 3 vezes em 10 minutos; depois disso, dá para reprocessar pelo painel de eventos do webhook.",
+    ],
+    paths: {
+      // txId é o mesmo no crédito em conta e na cobrança paga (não duplica).
+      transaction: ["data.payload.txId", "data.txId", "data.payload.endToEndId", "data.transactionId", "data.id"],
+      status: ["event"],
+      value: ["data.paidAmount", "data.amount.value", "data.amount"],
+      currency: ["data.currency", "data.payee.currency"],
+      // O BTG não manda e-mail; o caminho existe só para o nome do pagador
+      // ser lido no mesmo objeto (relatedParty.name / paidBy.name).
+      email: ["data.relatedParty.email", "data.paidBy.email"],
+      product: ["data.description", "data.displayText"],
+      paymentMethod: ["data.type"],
+      adId: [],
+    },
+    statusMap: {
+      "INSTANT_COLLECTION.PAID": "approved",
+      "TRANSACTIONS.CREDIT": "approved",
     },
   },
 ];

@@ -152,8 +152,8 @@ Tabelas: `areas`, `branding` (global, linha única), `settings` (1/área), `meta
 **Status interno de compra** (unificado): `approved`, `pending`, `refunded`, `chargeback`,
 `canceled`.
 
-**Plataformas de checkout** (8): `hotmart`, `kiwify`, `kirvano`, `perfectpay`, `ticto`,
-`cakto`, `greenn`, `payt`. A lista vive em `src/lib/checkout/platforms.ts`
+**Plataformas de checkout**: `hotmart`, `kiwify`, `kirvano`, `perfectpay`, `ticto`,
+`cakto`, `greenn`, `payt`, `asaas`, `btg` (e outras do registro). A lista vive em `src/lib/checkout/platforms.ts`
 (`PLATFORM_IDS`) e é espelhada no check de `purchases.plataforma` — **os dois precisam
 andar juntos**.
 
@@ -178,6 +178,14 @@ moeda (`parseMoney`) lê `"R$ 169,80"` da Kirvano.
 quando quem cria a cobrança preenche `externalReference` com o ad_id ou com uma query string
 (`utm_content=<ad_id>&sck=<visitante>`), desmontada em `_ref.*` (`refQuery`). Link de pagamento
 do painel do Asaas não leva rastreio. Taxa = `value − netValue` (`paths.netValue`).
+
+**BTG Pactual Empresas** (`btg`, `confirmed: false`, montado pela doc oficial em developers.empresas.btgpactual.com,
+22/12/2026; o BTG não tem sandbox de webhook): recebe **Pix recebido** — `transactions.credit` com `data.type = Pix`
+(escopo `accounts.readonly`) e `instant-collection.paid` (Pix Cobrança, escopo `pix-cash-in`). Outros eventos (débito,
+saldo, TED) respondem 200 `ignored` (`acceptOnly` no registro). Auth: `Authorization: Bearer <webhook secret>` do app do
+BTG. Valor: a doc mostra centavos na agência 50 e reais na agência 1 (`centsUnless` olha `data.accountId`) — conferir com
+um Pix real. Cada Pix vira venda aprovada `PIX`, sem e-mail nem ad_id, e **não** vai para a CAPI (`skipConversionsApi`).
+O BTG só manda eventos dos escopos que passaram por um fluxo de geração de token no app.
 
 Segredos de webhook ficam em `checkout_integrations` (PK `area_id`+`plataforma`,
 `secret` cifrado). Antes eram duas colunas em `settings` (`hotmart_hottok`,

@@ -166,12 +166,26 @@ function authenticate(
 function normalizeAmount(
   platform: CheckoutPlatform,
   value: number | null,
+  source?: unknown,
 ): number | null {
   if (value === null) return null;
-  if (platform.amountInCents === true && Number.isInteger(value)) {
+  const reais =
+    platform.centsUnless !== undefined &&
+    new RegExp(platform.centsUnless.pattern).test(firstString(source, [platform.centsUnless.path]) ?? "");
+  if (platform.amountInCents === true && !reais && Number.isInteger(value)) {
     return value / 100;
   }
   return value;
+}
+
+/** O payload casa com algum grupo de `acceptOnly`? (sem diferenciar maiúsculas) */
+function accepted(groups: Record<string, string[]>[], source: unknown): boolean {
+  return groups.some((group) =>
+    Object.entries(group).every(([path, values]) => {
+      const got = firstString(source, [path])?.trim().toLowerCase();
+      return got !== undefined && values.some((v) => v.toLowerCase() === got);
+    }),
+  );
 }
 
 /** Desempacota "ig|social|bio|null|null" na ordem declarada pela plataforma. */
@@ -444,6 +458,11 @@ export async function POST(
   const pick = (candidates: string[] | undefined) =>
     deplaceholder(platform, firstString(source, candidates ?? []));
 
+  // Plataforma que manda outros eventos no mesmo webhook (ex.: débito no BTG).
+  if (platform.acceptOnly && !accepted(platform.acceptOnly, source)) {
+    return json({ ok: true, ignored: "event_not_tracked" }, 200);
+  }
+
   const transactionId = firstString(source, paths.transaction);
   if (!transactionId) {
     // Sem chave de idempotência não dá para gravar; 200 evita reenvio infinito.
@@ -501,13 +520,14 @@ export async function POST(
   );
   const telefone = pick(paths.phone);
   const produto = pick(paths.product);
-  const valor = normalizeAmount(platform, firstNumber(source, paths.value));
+  const valor = normalizeAmount(platform, firstNumber(source, paths.value), source);
   const liquido = normalizeAmount(
     platform,
     firstNumber(source, paths.netValue ?? []),
+    source,
   );
   const taxaPlataforma =
-    normalizeAmount(platform, firstNumber(source, paths.fee ?? [])) ??
+    normalizeAmount(platform, firstNumber(source, paths.fee ?? []), source) ??
     (valor !== null && liquido !== null && valor >= liquido
       ? Math.round((valor - liquido) * 100) / 100
       : null);
@@ -537,7 +557,7 @@ export async function POST(
       valor,
       taxaPlataforma,
       moeda,
-      paymentMethod: normalizePaymentMethod(pick(paths.paymentMethod)),
+      paymentMethod: normalizePaymentMethod(pick(paths.paymentMethod) ?? platform.fixedPaymentMethod ?? null),
       adId,
       // raw_webhook = payload ORIGINAL (sem o _meta sintético).
       raw: payload,
@@ -584,7 +604,7 @@ export async function POST(
 
   // API de Conversões da Meta: Purchase quando a venda VIRA aprovada (chave
   // desligada ou sem pixel = no-op; reentrega não duplica — event_id fixo).
-  if (status === "approved" && previousStatus !== "approved") {
+  if (status === "approved" && previousStatus !== "approved" && !platform.skipConversionsApi) {
     after(() => sendPurchase(area.areaId, transactionId, buyerName));
   }
 
