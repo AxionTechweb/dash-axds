@@ -750,7 +750,7 @@ export function Journey(props: Props) {
                 }
                 className="inline-flex items-center gap-2 rounded-full bg-[color:var(--ob)] px-6 py-2.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(59,140,255,.35)] disabled:opacity-40 disabled:shadow-none"
               >
-                Concluir a jornada <Sparkles className="size-4" />
+                Concluir a jornada
               </button>
             )}
           </div>
