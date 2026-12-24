@@ -11,6 +11,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { FunnelFlow } from "@/components/panel/funnel-flow";
 import { KpiCard } from "@/components/panel/kpi-card";
@@ -41,6 +43,7 @@ import {
 } from "@/lib/metrics";
 import { accountAdIds, getFilterOptions, resolvePagePeriod } from "@/lib/dashboard-filters";
 import { hasSaleOnlyFilter, parseDashFilters, saleMatcher } from "@/lib/dashboard-filters-model";
+import { onboardingInProgress, shouldStartOnboarding } from "@/lib/onboarding";
 import { DEFAULT_SETTINGS, getSettings } from "@/lib/settings";
 
 import { DashboardFilters } from "./filters";
@@ -75,6 +78,10 @@ export default async function DashboardPage({
       </Card>
     );
   }
+
+  // Área nova (sem Meta e sem checkout): começa pelos Primeiros passos.
+  if (await shouldStartOnboarding(activeArea.id)) redirect("/primeiros-passos");
+  const onboarding = await onboardingInProgress(activeArea.id);
 
   // Dados próprios (Last Click) + mídia e funil (pixel) da Meta, em paralelo.
   // weekday/hour (timing de vendas) já vêm de dentro de getPurchaseMetrics —
@@ -161,6 +168,16 @@ export default async function DashboardPage({
           {period.to.toLocaleDateString("pt-BR")}
         </p>
       </div>
+
+      {onboarding ? (
+        <Link
+          href="/primeiros-passos"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[hsl(var(--accent-amber)/0.45)] bg-[hsl(var(--accent-amber)/0.06)] px-4 py-3 text-sm hover:bg-[hsl(var(--accent-amber)/0.1)]"
+        >
+          <span>Sua configuração ainda não terminou. Os guardiões estão te esperando.</span>
+          <span className="font-semibold text-[hsl(var(--accent-amber))]">Continuar os Primeiros passos →</span>
+        </Link>
+      ) : null}
 
       <DashboardFilters options={filterOptions} renderedAt={new Date().toISOString()} />
 

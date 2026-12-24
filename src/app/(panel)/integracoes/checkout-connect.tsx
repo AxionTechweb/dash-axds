@@ -23,17 +23,20 @@ export function CheckoutConnect({
   baseUrl,
   publicToken,
   configured,
+  initialPlatform,
 }: {
   baseUrl: string;
   publicToken: string;
   /** ids das plataformas que já têm segredo salvo. */
   configured: string[];
+  /** Abre já nesta plataforma (Primeiros passos: a resposta do quiz). */
+  initialPlatform?: string | null;
 }) {
   const connected = new Set(configured);
 
   // Abre já na primeira conectada, se houver.
   const [selectedId, setSelectedId] = useState<string>(
-    () => configured[0] ?? "",
+    () => configured[0] ?? initialPlatform ?? "",
   );
 
   const platform = CHECKOUT_PLATFORMS.find((p) => p.id === selectedId) ?? null;

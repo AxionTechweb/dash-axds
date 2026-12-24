@@ -419,6 +419,18 @@ a da conta PayT.
 - "Período de visualização" (`components/panel/period-field.tsx` + `resolvePagePeriod`) também em /campanhas e /vendas
   (e na exportação de Vendas). O seletor do header some nessas telas e na /visao-geral, que têm o próprio.
 
+## Primeiros passos (/primeiros-passos, 1º item do menu)
+
+- Jornada de configuração gamificada para área nova (24/12/2026), inspirada no onboarding de um concorrente mas com 4
+  personagens (artes do dono em `public/onboarding/`): **Oráculo** (Meta: token + contas), **Athena** (checkout: webhook +
+  1ª venda), **Hermes** (script `track.js` + UTMs `utm_content={{ad.id}}`), **Atlas** (pixel/CAPI ou "depois") e tela final.
+  Quiz antes (anúncio, funil, checkout); funil sem página (formulário/WhatsApp) dispensa o script. XP/nível só visual.
+- Reaproveita os formulários de Integrações (`MetaConnect`, `CheckoutConnect` com `initialPlatform`, `CapiConnect`, `CopyBox`).
+  O que dá para conferir é calculado na hora (`getOnboardingFacts`, `src/lib/onboarding/`); a página dá `router.refresh()` a
+  cada 6 s para marcar sozinha. Só respostas e marcações manuais ficam em `onboarding_progress` (migration 0023).
+- `/dashboard` redireciona para cá quando a área não tem Meta nem checkout e a jornada não foi concluída nem pulada; jornada
+  começada mostra um convite no topo do Dashboard. Áreas que já funcionam nunca são redirecionadas.
+
 ## Visão Geral (/visao-geral, acima do Dashboard)
 
 - Faturamento/vendas, investimento (Meta), ROAS e custo por compra do período contra o período anterior de mesma
