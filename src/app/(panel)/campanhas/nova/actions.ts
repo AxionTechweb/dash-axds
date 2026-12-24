@@ -10,6 +10,9 @@ import {
   CTA_IDS,
   DEFAULT_URL_TAGS,
   GOAL_OPTIONS,
+  LEAD_FORM_CTA_IDS,
+  LEAD_FORM_MAX_CUSTOM,
+  LEAD_FORM_STD_TYPES,
   MESSAGE_DESTINATIONS,
   MULTI_MEDIA_MAX,
   MULTI_TEXT_MAX,
@@ -20,13 +23,16 @@ import {
   applyUrlTagsBatch,
   countUrlTagsStatus,
   createCampaign,
+  createLeadForm,
   duplicateCampaign,
+  listLeadForms,
   loadExistingPosts,
   uploadAdImage,
   type CarouselCard,
   type MediaItem,
   type CreativeInput,
   type ExistingPost,
+  type LeadFormOption,
   type PostSource,
 } from "@/lib/meta/create";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -105,12 +111,18 @@ export async function createCampaignAction(
   const conversionLocation = goal === "sales" && text(formData, "conversionLocation", 20) === "messages" ? "messages" : "website";
   const usesMessages = goal === "whatsapp" || conversionLocation === "messages";
 
-  if (((goal === "sales" && !usesMessages) || goal === "leads") && (!pixelId || !/^\d+$/.test(pixelId))) {
+  // Lead: no site (pixel + link) ou em formulário instantâneo (sem pixel nem link).
+  const usesForm = goal === "leads" && text(formData, "leadLocation", 20) === "instant_form";
+  const leadGoal = usesForm && text(formData, "leadGoal", 10) === "quality" ? "quality" : "volume";
+  const leadFormId = usesForm ? text(formData, "leadFormId", 40) || null : null;
+  if (usesForm && !/^\d+$/.test(leadFormId ?? "")) return { error: "Escolha ou crie o formulário instantâneo." };
+
+  if (((goal === "sales" && !usesMessages) || (goal === "leads" && !usesForm)) && (!pixelId || !/^\d+$/.test(pixelId))) {
     return { error: "Escolha o pixel." };
   }
 
-  const link = text(formData, "link", 1000) || null;
-  if (!usesMessages) {
+  const link = usesForm ? null : text(formData, "link", 1000) || null;
+  if (!usesMessages && !usesForm) {
     if (!link || !/^https:\/\/[^\s]+$/i.test(link)) {
       return { error: "Informe o link de destino começando com https://" };
     }
@@ -168,7 +180,10 @@ export async function createCampaignAction(
     const headline = clip(item.headline, 255);
     const cta = clip(item.cta, 30);
     if (!primaryText && (format === "single" || format === "carousel")) return { error: `${label}: escreva o texto principal.` };
-    if (!usesMessages && !CTA_IDS.includes(cta)) return { error: `${label}: botão inválido.` };
+    if (!usesMessages && !(usesForm ? LEAD_FORM_CTA_IDS : CTA_IDS).includes(cta)) return { error: `${label}: botão inválido.` };
+    if (usesForm && (format === "post" || format === "dynamic" || format === "flexible")) {
+      return { error: `${label}: com formulário instantâneo, use imagem, vídeo ou carrossel.` };
+    }
 
     let post: CreativeInput["post"] = null;
     const cards: CarouselCard[] = [];
@@ -285,6 +300,9 @@ export async function createCampaignAction(
     whatsappNumber: messageDestinations.includes("whatsapp") ? whatsappNumber : null,
     messageDestinations,
     conversionLocation,
+    leadLocation: usesForm ? "instant_form" : "website",
+    leadGoal,
+    leadFormId,
     instagramUserId: messageDestinations.includes("instagram") ? instagramUserId : null,
     link,
     countries: ["BR"],
@@ -296,6 +314,7 @@ export async function createCampaignAction(
 
   await audit(ctx.area.id, ctx.user.email, "meta.create_campaign", result.ok ? result.campaignId : null, {
     goal,
+    ...(usesForm ? { leadLocation: "instant_form", leadGoal, leadFormId } : {}),
     name: campaignName,
     dailyBudget,
     active,
@@ -461,4 +480,95 @@ export async function applyUrlTagsBatchAction(
   if (result.updated > 0) revalidatePath("/campanhas");
 
   return { updated: result.updated, failed: result.failed, remaining: result.remaining };
+}
+
+/* ------------------------------------------------- formulários instantâneos */
+
+export async function listLeadFormsAction(
+  accountId: string,
+  pageId: string,
+): Promise<{ forms?: LeadFormOption[]; error?: string }> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+  if (!/^\d+$/.test(pageId)) return { error: "Escolha a página." };
+  const r = await listLeadForms(ctx.area.id, String(accountId).slice(0, 64), pageId);
+  return r.ok ? { forms: r.forms } : { error: r.error };
+}
+
+export type LeadFormDraft = {
+  name: string;
+  higherIntent: boolean;
+  introTitle: string;
+  introText: string;
+  standard: string[];
+  custom: { label: string; options: string }[];
+  privacyUrl: string;
+  privacyText: string;
+  thanksTitle: string;
+  thanksBody: string;
+  thanksButton: string;
+  thanksUrl: string;
+};
+
+export async function createLeadFormAction(
+  accountId: string,
+  pageId: string,
+  draft: LeadFormDraft,
+): Promise<{ id?: string; name?: string; error?: string }> {
+  const ctx = await requireArea();
+  if ("error" in ctx) return { error: ctx.error };
+  if (!/^\d+$/.test(pageId)) return { error: "Escolha a página." };
+  const clip = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  const https = (v: string) => /^https:\/\/[^\s]+$/i.test(v);
+
+  const name = clip(draft?.name, 100);
+  if (!name) return { error: "Dê um nome ao formulário." };
+  const standard = (Array.isArray(draft?.standard) ? draft.standard : [])
+    .map(String)
+    .filter((t, i, all) => LEAD_FORM_STD_TYPES.includes(t) && all.indexOf(t) === i);
+  const custom = (Array.isArray(draft?.custom) ? draft.custom : [])
+    .slice(0, LEAD_FORM_MAX_CUSTOM)
+    .map((q) => ({
+      label: clip(q?.label, 300),
+      options: String(q?.options ?? "")
+        .split(/[\n;]+/)
+        .map((o) => o.trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 20),
+    }))
+    .filter((q) => q.label);
+  if (standard.length + custom.length === 0) return { error: "Escolha ao menos uma pergunta." };
+  if (custom.some((q) => q.options.length === 1)) return { error: "Pergunta de múltipla escolha precisa de 2 opções ou mais (ou nenhuma, para resposta livre)." };
+
+  const privacyUrl = clip(draft?.privacyUrl, 500);
+  const privacyText = clip(draft?.privacyText, 70) || "Política de privacidade";
+  if (!https(privacyUrl)) return { error: "A Meta exige o link da política de privacidade (https://...)." };
+  const thanksUrl = clip(draft?.thanksUrl, 500);
+  if (!https(thanksUrl)) return { error: "Informe o link do botão da tela final (https://...)." };
+  const introTitle = clip(draft?.introTitle, 60);
+  const introText = clip(draft?.introText, 500);
+
+  const r = await createLeadForm(ctx.area.id, String(accountId).slice(0, 64), pageId, {
+    name,
+    higherIntent: Boolean(draft?.higherIntent),
+    intro: introTitle && introText ? { title: introTitle, text: introText } : null,
+    standard,
+    custom,
+    privacyUrl,
+    privacyText,
+    thanks: {
+      title: clip(draft?.thanksTitle, 60) || "Obrigado!",
+      body: clip(draft?.thanksBody, 160) || "Recebemos seus dados e vamos falar com você em breve.",
+      buttonText: clip(draft?.thanksButton, 30) || "Visitar site",
+      url: thanksUrl,
+    },
+  });
+  await audit(ctx.area.id, ctx.user.email, "meta.create_lead_form", r.ok ? r.id : null, {
+    pageId,
+    name,
+    perguntas: standard.length + custom.length,
+    ok: r.ok,
+    ...(r.ok ? {} : { error: r.error }),
+  });
+  return r.ok ? { id: r.id, name } : { error: r.error };
 }

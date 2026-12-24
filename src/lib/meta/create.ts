@@ -4,9 +4,12 @@ import { getAdAccounts, type AdAccount } from "./client";
 import { META_GRAPH_BASE } from "./config";
 import {
   DEFAULT_URL_TAGS,
+  LEAD_FORM_LINK,
   MULTI_ADVERTISER_OPT_OUT,
   messageDestinationType,
   type CampaignGoal,
+  type LeadGoal,
+  type LeadLocation,
   type MessageDestination,
 } from "./create-config";
 
@@ -597,6 +600,12 @@ export type CreateCampaignInput = {
   messageDestinations: MessageDestination[];
   /** Só Vendas: "messages" = conversão em app de mensagens em vez do site. */
   conversionLocation: "website" | "messages";
+  /** Só Lead: no site (pixel) ou em formulário instantâneo da Meta. */
+  leadLocation: LeadLocation;
+  /** Só Lead com formulário: mais leads (LEAD_GENERATION) ou leads qualificados (QUALITY_LEAD). */
+  leadGoal: LeadGoal;
+  /** Só Lead com formulário: id do formulário da página. */
+  leadFormId: string | null;
   /** Conta do Instagram ligada à página — obrigatória se Instagram é destino. */
   instagramUserId: string | null;
   link: string | null;
@@ -719,7 +728,15 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
   // Mensagens, ou Vendas com conversão em app de mensagens.
   const usesMessages = goal === "whatsapp" || (goal === "sales" && input.conversionLocation === "messages");
 
-  if (!usesMessages && (goal === "sales" || goal === "leads")) {
+  // Lead em formulário instantâneo: o anúncio abre o formulário dentro da Meta.
+  const usesForm = goal === "leads" && input.leadLocation === "instant_form";
+
+  if (usesForm) {
+    if (!input.leadFormId) return fail("Conjunto", "Escolha o formulário instantâneo.");
+    adSetBody.optimization_goal = input.leadGoal === "quality" ? "QUALITY_LEAD" : "LEAD_GENERATION";
+    adSetBody.destination_type = "ON_AD";
+    adSetBody.promoted_object = { page_id: input.pageId };
+  } else if (!usesMessages && (goal === "sales" || goal === "leads")) {
     if (!input.pixelId) return fail("Conjunto", "Escolha o pixel.");
     adSetBody.optimization_goal = "OFFSITE_CONVERSIONS";
     adSetBody.destination_type = "WEBSITE";
@@ -817,7 +834,13 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
 
       // 3) Criativo
       const ctaFor = (link: string | null) =>
-        isMessages ? messageCta : { type: item.cta, value: { link } };
+        isMessages
+          ? messageCta
+          : usesForm
+            ? { type: item.cta, value: { lead_gen_form_id: input.leadFormId } }
+            : { type: item.cta, value: { link } };
+      // Anúncio de formulário: o link é sempre fb.me (regra da Meta).
+      const siteLink = usesForm ? LEAD_FORM_LINK : input.link;
 
       // Mídia flexível: o anúncio leva um grupo com todas as mídias e textos e a
       // Meta escolhe a combinação por pessoa e posicionamento.
@@ -916,7 +939,9 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
               title: item.headline,
               call_to_action: isMessages
                 ? { ...messageCta, value: { ...messageCta.value, link: messageLink } }
-                : ctaFor(input.link),
+                : usesForm
+                  ? { type: item.cta, value: { link: LEAD_FORM_LINK, lead_gen_form_id: input.leadFormId } }
+                  : ctaFor(input.link),
             }
           : null;
 
@@ -924,11 +949,11 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
         item.format === "carousel"
           ? {
               message: item.primaryText,
-              link: isMessages ? messageLink : input.link,
-              call_to_action: ctaFor(input.link),
+              link: isMessages ? messageLink : siteLink,
+              call_to_action: ctaFor(siteLink),
               // Cada cartão leva imagem, título, descrição e link próprios.
               child_attachments: item.cards.map((card) => {
-                const cardLink = isMessages ? messageLink : card.link || input.link;
+                const cardLink = isMessages ? messageLink : usesForm ? LEAD_FORM_LINK : card.link || input.link;
                 return {
                   image_hash: card.imageHash,
                   name: card.headline,
@@ -945,11 +970,11 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
               image_hash: item.imageHash,
               message: item.primaryText,
               name: item.headline,
-              link: isMessages ? messageLink : input.link,
-              call_to_action: ctaFor(input.link),
+              link: isMessages ? messageLink : siteLink,
+              call_to_action: ctaFor(siteLink),
             };
 
-      const creative = await graphPost<{ id: string }>(`${actId}/adcreatives`, token, {
+      const creativeBody = {
         name: item.adName,
         object_story_spec: {
           page_id: input.pageId,
@@ -961,7 +986,17 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
         },
         url_tags: DEFAULT_URL_TAGS,
         contextual_multi_ads: MULTI_ADVERTISER_OPT_OUT,
-      });
+      };
+      let creative = await graphPost<{ id: string }>(`${actId}/adcreatives`, token, creativeBody);
+      // A doc da Meta cria o criativo de formulário com o token da PÁGINA: se o da conta
+      // for recusado, tenta de novo com ele.
+      if (!creative.ok && usesForm) {
+        const pt = await pageToken(input.pageId, token);
+        if (pt) {
+          const retry = await graphPost<{ id: string }>(`${actId}/adcreatives`, pt, creativeBody);
+          if (retry.ok) creative = retry;
+        }
+      }
       if (!creative.ok) {
         skipped.push({ name: label, error: creative.error });
         continue;
@@ -1316,4 +1351,91 @@ export async function applyUrlTagsBatch(
     remaining: pending.length - batch.length,
     alreadyOk: all.length - pending.length - skipSet.size,
   };
+}
+
+/* ------------------------------------------------- formulários instantâneos */
+
+export type LeadFormOption = { id: string; name: string; createdAt: string | null };
+
+/** Formulários ATIVOS da página (o arquivado não pode ir para anúncio). Token da página. */
+export async function listLeadForms(
+  areaId: string,
+  accountRowId: string,
+  pageId: string,
+): Promise<{ ok: true; forms: LeadFormOption[] } | { ok: false; error: string }> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const pt = await pageToken(pageId, resolved.token);
+  if (!pt) return { ok: false, error: "Sem acesso à página: o token precisa de pages_manage_ads e pages_show_list." };
+  const r = await graphGetAll<{ id: string; name?: string; status?: string; created_time?: string }>(
+    `${pageId}/leadgen_forms`,
+    pt,
+    { fields: "id,name,status,created_time", limit: "100" },
+    5,
+  );
+  if (!r.ok) return { ok: false, error: r.error };
+  return {
+    ok: true,
+    forms: r.data.data
+      .filter((f) => !f.status || f.status === "ACTIVE")
+      .map((f) => ({ id: f.id, name: f.name ?? f.id, createdAt: f.created_time ?? null })),
+  };
+}
+
+export type LeadFormSpec = {
+  name: string;
+  /** true = "Maior intenção": a pessoa revisa e confirma antes de enviar. */
+  higherIntent: boolean;
+  intro: { title: string; text: string } | null;
+  standard: string[];
+  custom: { label: string; options: string[] }[];
+  privacyUrl: string;
+  privacyText: string;
+  thanks: { title: string; body: string; buttonText: string; url: string };
+};
+
+/** Cria o formulário na página (POST /{page}/leadgen_forms, token da página). */
+export async function createLeadForm(
+  areaId: string,
+  accountRowId: string,
+  pageId: string,
+  spec: LeadFormSpec,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const resolved = await resolveAccount(areaId, accountRowId);
+  if ("error" in resolved) return { ok: false, error: resolved.error };
+  const pt = await pageToken(pageId, resolved.token);
+  if (!pt) return { ok: false, error: "Sem acesso à página: o token precisa de pages_manage_ads e pages_show_list." };
+
+  const questions: Record<string, unknown>[] = [
+    ...spec.standard.map((type) => ({ type })),
+    ...spec.custom.map((q, i) => ({
+      type: "CUSTOM",
+      key: `pergunta_${i + 1}`,
+      label: q.label,
+      ...(q.options.length > 0 ? { options: q.options.map((value, j) => ({ key: `op_${i + 1}_${j + 1}`, value })) } : {}),
+    })),
+  ];
+
+  const body: Record<string, unknown> = {
+    name: spec.name,
+    locale: "PT_BR",
+    questions,
+    privacy_policy: { url: spec.privacyUrl, link_text: spec.privacyText },
+    follow_up_action_url: spec.thanks.url,
+    thank_you_page: {
+      title: spec.thanks.title,
+      body: spec.thanks.body,
+      button_type: "VIEW_WEBSITE",
+      button_text: spec.thanks.buttonText,
+      website_url: spec.thanks.url,
+    },
+    // Só aparece para quem viu o anúncio (sem lead orgânico pelo post).
+    block_display_for_non_targeted_viewer: true,
+    is_optimized_for_quality: spec.higherIntent,
+    ...(spec.intro
+      ? { context_card: { title: spec.intro.title, style: "PARAGRAPH_STYLE", content: [spec.intro.text] } }
+      : {}),
+  };
+  const r = await graphPost<{ id: string }>(`${pageId}/leadgen_forms`, pt, body);
+  return r.ok ? { ok: true, id: r.data.id } : { ok: false, error: r.error };
 }

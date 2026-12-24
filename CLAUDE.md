@@ -630,6 +630,15 @@ Sem CLI: cole `supabase/setup.sql` no SQL Editor (aplica tudo) e depois
   **Mídia flexível** (`flexible`): anúncio com `creative_asset_groups_spec` (1 grupo; textos `primary_text`/`headline`), só
   objetivo Vendas. Os dois só com destino no site. O `object_story_spec` enviado junto da mídia flexível não está na doc da
   Meta (ela mostra "...") — usamos `page_id` + `link_data`; conferir com uma campanha real.
+- **Objetivo Lead** (24/12/2026): local da conversão **Site** (pixel + link, como antes) ou **Formulários instantâneos**:
+  conjunto com `destination_type: ON_AD`, `promoted_object {page_id}` e `optimization_goal` `LEAD_GENERATION` ("Maximizar o
+  número de leads") ou `QUALITY_LEAD` ("leads qualificados" — a Meta só aceita com a integração de CRM feita na conta).
+  Criativo com `link: https://fb.me/` e botão `{type, value: {lead_gen_form_id}}` (só SIGN_UP, LEARN_MORE, APPLY_NOW,
+  GET_QUOTE, SUBSCRIBE, DOWNLOAD); só imagem, vídeo ou carrossel. Se o token da conta falhar no criativo, tenta com o token
+  da Página. Os formulários ATIVOS da página são listados (`GET /{page}/leadgen_forms`) e dá para criar um novo no próprio
+  painel (`POST /{page}/leadgen_forms` com token da Página: perguntas prontas + até 5 personalizadas, política de
+  privacidade, tela final; `locale PT_BR`; `audit_log` `meta.create_lead_form`). "Site + formulário" no mesmo conjunto não
+  está na doc da API e não é oferecido. UI em `campanhas/nova/lead-form-section.tsx`.
 - Páginas, pixels e campanhas vêm da própria conta (`promote_pages`, `adspixels`, `campaigns`).
 - Criada PAUSADA; "Ativar assim que criar" exige confirmação e tudo vai para `audit_log`
   (`meta.create_campaign` / `meta.duplicate_campaign`). Público fixo: Brasil, idade e gênero.

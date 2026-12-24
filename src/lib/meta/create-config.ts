@@ -4,7 +4,7 @@ export type CampaignGoal = "sales" | "leads" | "traffic" | "whatsapp";
 
 export const GOAL_OPTIONS: { id: CampaignGoal; label: string; hint: string }[] = [
   { id: "sales", label: "Vendas no site", hint: "Otimiza por compra. Precisa de pixel e do link do checkout." },
-  { id: "leads", label: "Cadastro de lead (site)", hint: "Otimiza por lead no pixel. Precisa de pixel e do link da página." },
+  { id: "leads", label: "Lead", hint: "Otimiza por lead: no site (pixel + link) ou em formulário instantâneo da Meta, que dá para criar aqui." },
   { id: "traffic", label: "Tráfego", hint: "Otimiza por clique no link. Só precisa do link." },
   { id: "whatsapp", label: "Mensagens", hint: "Otimiza por conversa iniciada. Escolha o destino: WhatsApp, Messenger e/ou Instagram." },
 ];
@@ -17,6 +17,38 @@ export const CTA_OPTIONS = [
 ] as const;
 
 export const CTA_IDS: string[] = CTA_OPTIONS.map((c) => c.id);
+
+/** Lead em formulário instantâneo: o anúncio abre o formulário, não um site. */
+export type LeadLocation = "website" | "instant_form";
+/** volume = LEAD_GENERATION; quality = QUALITY_LEAD ("leads qualificados", exige CRM ligado na Meta). */
+export type LeadGoal = "volume" | "quality";
+
+/** Botões que a Meta aceita num anúncio de formulário instantâneo (doc Lead Ads › Create). */
+export const LEAD_FORM_CTA_OPTIONS = [
+  { id: "SIGN_UP", label: "Cadastre-se" },
+  { id: "LEARN_MORE", label: "Saiba mais" },
+  { id: "APPLY_NOW", label: "Inscreva-se" },
+  { id: "GET_QUOTE", label: "Solicitar orçamento" },
+  { id: "SUBSCRIBE", label: "Assinar" },
+  { id: "DOWNLOAD", label: "Baixar" },
+] as const;
+export const LEAD_FORM_CTA_IDS: string[] = LEAD_FORM_CTA_OPTIONS.map((c) => c.id);
+
+/** Link fixo do anúncio de formulário (a Meta só aceita este valor no link_data). */
+export const LEAD_FORM_LINK = "https://fb.me/";
+
+/** Perguntas prontas do formulário (tipos da Graph API, leadgen_forms). */
+export const LEAD_FORM_STD_QUESTIONS = [
+  { type: "FULL_NAME", label: "Nome completo" },
+  { type: "EMAIL", label: "E-mail" },
+  { type: "PHONE", label: "Telefone" },
+  { type: "CITY", label: "Cidade" },
+  { type: "STATE", label: "Estado" },
+  { type: "JOB_TITLE", label: "Cargo" },
+  { type: "COMPANY_NAME", label: "Empresa" },
+] as const;
+export const LEAD_FORM_STD_TYPES: string[] = LEAD_FORM_STD_QUESTIONS.map((q) => q.type);
+export const LEAD_FORM_MAX_CUSTOM = 5;
 
 /**
  * Parâmetros de URL aplicados em TODO anúncio criado pelo painel (campo

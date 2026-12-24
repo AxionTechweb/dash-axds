@@ -24,6 +24,9 @@ import {
   CAROUSEL_MAX_CARDS,
   CAROUSEL_MIN_CARDS,
   CTA_OPTIONS,
+  LEAD_FORM_CTA_IDS,
+  LEAD_FORM_CTA_OPTIONS,
+  type LeadLocation,
   DEFAULT_URL_TAGS,
   GOAL_OPTIONS,
   MESSAGE_DESTINATIONS,
@@ -41,6 +44,7 @@ import {
   type CreateState,
 } from "./actions";
 import type { ExistingPost, PostSource } from "@/lib/meta/create";
+import { LeadFormSection } from "./lead-form-section";
 
 type Option = { id: string; name: string };
 type PageOption = Option & {
@@ -1017,6 +1021,10 @@ function CreateCampaignFormInner({
   const [autoDest, setAutoDest] = useState(true);
   const [manualDests, setManualDests] = useState<MessageDestination[]>(["whatsapp"]);
   const [pageId, setPageId] = useState("");
+  // Lead: no site (pixel + link) ou em formulário instantâneo da Meta.
+  const [leadLocation, setLeadLocation] = useState<LeadLocation>("website");
+  const [leadFormId, setLeadFormId] = useState("");
+  const usesForm = goal === "leads" && leadLocation === "instant_form";
   const selectedPage = pages.find((p) => p.id === pageId) ?? null;
   const usesMessages = goal === "whatsapp" || (goal === "sales" && conversionLocation === "messages");
   // Destino automático = todos os apps disponíveis (Instagram só se a página tiver IG).
@@ -1026,7 +1034,7 @@ function CreateCampaignFormInner({
       )
     : manualDests;
   const setDests = setManualDests;
-  const needsPixel = (goal === "sales" && conversionLocation === "website") || goal === "leads";
+  const needsPixel = (goal === "sales" && conversionLocation === "website") || (goal === "leads" && !usesForm);
   const busy = pending || progress !== null;
 
   const update = (key: number, patch: Partial<CreativeDraft>) =>
@@ -1056,8 +1064,16 @@ function CreateCampaignFormInner({
       document.getElementById("c-page")?.focus();
       return;
     }
+    if (usesForm && !leadFormId) {
+      setUploadError("Escolha ou crie o formulário instantâneo.");
+      return;
+    }
 
     for (const [index, c] of creatives.entries()) {
+      if (usesForm && (c.format === "post" || isMulti(c.format))) {
+        setUploadError(`Criativo ${index + 1}: com formulário instantâneo, use imagem, vídeo ou carrossel.`);
+        return;
+      }
       if (c.format === "post" && (!c.post || c.post.pageId !== pageId)) {
         setUploadError(`Criativo ${index + 1}: escolha o post${c.post ? " de novo (a página mudou)" : ""}.`);
         return;
@@ -1150,7 +1166,7 @@ function CreateCampaignFormInner({
         format: item.format,
         primaryText: item.primaryText,
         headline: item.headline,
-        cta: item.cta,
+        cta: usesForm && !LEAD_FORM_CTA_IDS.includes(item.cta) ? "SIGN_UP" : item.cta,
         adName: item.adName,
       };
 
@@ -1339,6 +1355,31 @@ function CreateCampaignFormInner({
           </div>
         ) : null}
 
+        {goal === "leads" ? (
+          <div className="space-y-2">
+            <Label htmlFor="c-lead-location">Local da conversão</Label>
+            <select
+              id="c-lead-location"
+              name="leadLocation"
+              className={SELECT_CLASS}
+              value={leadLocation}
+              onChange={(event) => setLeadLocation(event.target.value as LeadLocation)}
+            >
+              <option value="website">Site</option>
+              <option value="instant_form">Formulários instantâneos</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {usesForm
+                ? "O lead preenche um formulário da Meta sem sair do Facebook/Instagram."
+                : "O lead se cadastra na sua página; o pixel conta o evento Lead."}
+            </p>
+          </div>
+        ) : null}
+
+        {usesForm ? (
+          <LeadFormSection accountId={accountId} pageId={pageId} formId={leadFormId} onFormId={setLeadFormId} />
+        ) : null}
+
         {usesMessages ? (
           <>
             <fieldset className="space-y-2 sm:col-span-2">
@@ -1421,7 +1462,7 @@ function CreateCampaignFormInner({
               </div>
             ) : null}
           </>
-        ) : (
+        ) : usesForm ? null : (
           <div className="space-y-2">
             <Label htmlFor="c-link">Link de destino</Label>
             <Input id="c-link" name="link" type="url" placeholder="https://..." required />
@@ -1488,16 +1529,20 @@ function CreateCampaignFormInner({
                 ] as const
               ).map((f) => {
                 // Dinâmico e flexível: só com destino no site; flexível só em Vendas (regra da Meta).
+                // Formulário instantâneo: só imagem, vídeo ou carrossel.
                 const blocked =
-                  (f.id === "dynamic" || f.id === "flexible") &&
-                  (usesMessages || (f.id === "flexible" && goal !== "sales"));
+                  (usesForm && (f.id === "post" || f.id === "dynamic" || f.id === "flexible")) ||
+                  ((f.id === "dynamic" || f.id === "flexible") &&
+                    (usesMessages || (f.id === "flexible" && goal !== "sales")));
                 return (
                   <label
                     key={f.id}
                     className={`flex items-center gap-2 ${blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
                     title={
                       blocked
-                        ? f.id === "flexible" && goal !== "sales"
+                        ? usesForm
+                          ? "Com formulário instantâneo, use imagem, vídeo ou carrossel"
+                          : f.id === "flexible" && goal !== "sales"
                           ? "Só no objetivo Vendas, com destino no site"
                           : "Só com destino no site"
                         : undefined
@@ -1650,10 +1695,10 @@ function CreateCampaignFormInner({
                   <select
                     id={`c-cta-${item.key}`}
                     className={SELECT_CLASS}
-                    value={item.cta}
+                    value={usesForm && !LEAD_FORM_CTA_IDS.includes(item.cta) ? "SIGN_UP" : item.cta}
                     onChange={(event) => update(item.key, { cta: event.target.value })}
                   >
-                    {CTA_OPTIONS.map((c) => (
+                    {(usesForm ? LEAD_FORM_CTA_OPTIONS : CTA_OPTIONS).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.label}
                       </option>
